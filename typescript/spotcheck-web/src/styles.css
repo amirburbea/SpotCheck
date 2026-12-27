@@ -174,3 +174,21 @@ select:user-valid {
   line-height: 1.4 !important;
   white-space: normal !important;
 }
+
+/* Clean, unclipped tooltips matching our slate theme */
+.mat-mdc-tooltip {
+  --mat-tooltip-container-color: #1e293b;
+  --mat-tooltip-supporting-text-color: #f2f6fa;
+}
+
+.mat-mdc-tooltip .mdc-tooltip__surface {
+  max-width: min(320px, calc(100vw - 24px)) !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+  white-space: normal !important;
+  line-height: 1.35 !important;
+  padding: 6px 10px !important;
+  border: 1px solid #334155;
+  border-radius: 8px !important;
+}
