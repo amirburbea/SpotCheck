@@ -1,0 +1,304 @@
+<mat-toolbar class="top-bar">
+  <div class="brand">
+    <span class="brand-dot" aria-hidden="true"></span>
+    <span class="brand-title">SpotCheck</span>
+    <span class="brand-subtitle">Gym Builder</span>
+  </div>
+
+  <div class="toolbar-actions">
+    <span
+      class="mode-pill"
+      [class.live]="apiMode() === 'live'"
+      [matTooltip]="apiMode() === 'live' ? 'Connected to SpotCheck.Brain (/api/gyms)' : 'Brain offline — editing local preview dataset'"
+    >
+      {{ apiMode() === 'live' ? 'Brain live' : 'Local preview' }}
+    </span>
+
+    <button mat-stroked-button type="button" (click)="refreshGyms()" [disabled]="loading()">
+      <mat-icon fontSet="material-symbols-outlined">refresh</mat-icon>
+      Sync
+    </button>
+
+    <button mat-flat-button type="button" (click)="openNewGymModal()">
+      <mat-icon fontSet="material-symbols-outlined">add</mat-icon>
+      New gym
+    </button>
+  </div>
+</mat-toolbar>
+
+<div class="workspace">
+  <!-- Left sidebar: Gyms list -->
+  <aside class="gym-sidebar" aria-label="Gyms">
+    <div class="sidebar-header">
+      <h2>Gyms ({{ gyms().length }})</h2>
+    </div>
+
+    <div class="gym-list">
+      @for (gym of gyms(); track gym.gymId) {
+        <button
+          type="button"
+          class="gym-item"
+          [class.selected]="gym.gymId === selectedGymId()"
+          (click)="selectGym(gym.gymId)"
+        >
+          <div class="gym-item-top">
+            <span class="gym-item-name">{{ gym.name }}</span>
+            <span class="vis-badge" [class.hub]="gym.visibility === 'hub'">
+              {{ gym.visibility === 'hub' ? 'Shared hub' : 'Private' }}
+            </span>
+          </div>
+          <div class="gym-item-meta">
+            <span>{{ gym.wifiSsid ? 'Wi-Fi: ' + gym.wifiSsid : 'No Wi-Fi SSID' }}</span>
+            <span>·</span>
+            <span>{{ gym.latitude !== null ? 'GPS pinned' : 'No GPS' }}</span>
+          </div>
+        </button>
+      } @empty {
+        <p class="empty-hint">No gyms yet. Create one to start mapping machines.</p>
+      }
+    </div>
+  </aside>
+
+  <!-- Main workspace: Selected Gym & Equipment Editor -->
+  <main class="gym-detail">
+    @if (selectedGym(); as gym) {
+      <mat-card appearance="outlined" class="detail-card">
+        <div class="gym-header">
+          <div>
+            <div class="gym-title-row">
+              <h1>{{ gym.name }}</h1>
+              <span class="vis-badge" [class.hub]="gym.visibility === 'hub'">
+                {{ gym.visibility === 'hub' ? 'Shared on hub' : 'Private' }}
+              </span>
+            </div>
+            @if (gym.notes) {
+              <p class="gym-notes">{{ gym.notes }}</p>
+            }
+          </div>
+
+          <div class="gps-actions">
+            <button mat-stroked-button type="button" (click)="pinCurrentGps()">
+              <mat-icon fontSet="material-symbols-outlined">my_location</mat-icon>
+              {{ gym.latitude !== null ? 'Update GPS' : 'Pin GPS here' }}
+            </button>
+          </div>
+        </div>
+
+        <div class="gym-meta-strip">
+          <span><strong>Wi-Fi SSID:</strong> {{ gym.wifiSsid || 'Not set' }}</span>
+          <span>
+            <strong>Coordinates:</strong>
+            @if (gym.latitude !== null && gym.longitude !== null) {
+              {{ gym.latitude }}, {{ gym.longitude }} ({{ gym.geofenceRadiusMeters }} m)
+            } @else {
+              Not pinned yet
+            }
+          </span>
+          <span><strong>Available:</strong> {{ availableCount() }}</span>
+          @if (outOfOrderCount() > 0) {
+            <span class="ooo-count"><strong>Out of Order:</strong> {{ outOfOrderCount() }}</span>
+          }
+        </div>
+      </mat-card>
+
+      <!-- Quick-Add Equipment Bar -->
+      <mat-card appearance="outlined" class="detail-card">
+        <h2 class="section-heading">Add equipment</h2>
+        <form class="add-equipment-form" (ngSubmit)="addEquipment()">
+          <mat-form-field appearance="outline" class="field-type">
+            <mat-label>Equipment type</mat-label>
+            <mat-select [ngModel]="eqType()" (ngModelChange)="onEquipmentTypeChange($event)" name="eqType">
+              @for (opt of catalog; track opt.slug) {
+                <mat-option [value]="opt.slug">{{ opt.displayName }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+
+          <mat-form-field appearance="outline" class="field-label">
+            <mat-label>Label (optional)</mat-label>
+            <input
+              matInput
+              name="eqLabel"
+              [ngModel]="eqLabel()"
+              (ngModelChange)="eqLabel.set($event)"
+              placeholder="e.g. Rogue Rack #2"
+            />
+          </mat-form-field>
+
+          <mat-form-field appearance="outline" class="field-qty">
+            <mat-label>Qty</mat-label>
+            <input
+              matInput
+              type="number"
+              min="1"
+              max="50"
+              name="eqQuantity"
+              [ngModel]="eqQuantity()"
+              (ngModelChange)="eqQuantity.set($event)"
+            />
+          </mat-form-field>
+
+          <mat-form-field appearance="outline" class="field-unit">
+            <mat-label>Unit</mat-label>
+            <mat-select [ngModel]="eqUnit()" (ngModelChange)="eqUnit.set($event)" name="eqUnit">
+              <mat-option value="lb">lb</mat-option>
+              <mat-option value="kg">kg</mat-option>
+            </mat-select>
+          </mat-form-field>
+
+          <mat-form-field appearance="outline" class="field-notes">
+            <mat-label>Notes</mat-label>
+            <input
+              matInput
+              name="eqNotes"
+              [ngModel]="eqNotes()"
+              (ngModelChange)="eqNotes.set($event)"
+              placeholder="Plate increments, pin range…"
+            />
+          </mat-form-field>
+
+          <button mat-flat-button type="submit" class="add-btn">
+            <mat-icon fontSet="material-symbols-outlined">add</mat-icon>
+            Add
+          </button>
+        </form>
+      </mat-card>
+
+      <!-- Equipment Inventory -->
+      <mat-card appearance="outlined" class="detail-card">
+        <div class="inventory-header">
+          <h2 class="section-heading">Equipment inventory ({{ filteredEquipment().length }})</h2>
+          <mat-chip-listbox
+            aria-label="Filter equipment status"
+            [value]="statusFilter()"
+            (change)="statusFilter.set($event.value || 'all')"
+          >
+            <mat-chip-option value="all">All ({{ equipment().length }})</mat-chip-option>
+            <mat-chip-option value="available">Available ({{ availableCount() }})</mat-chip-option>
+            <mat-chip-option value="out_of_order">Out of Order ({{ outOfOrderCount() }})</mat-chip-option>
+          </mat-chip-listbox>
+        </div>
+
+        <mat-divider />
+
+        <div class="equipment-list">
+          @for (item of filteredEquipment(); track item.equipmentId) {
+            <div class="equipment-row" [class.out-of-order]="item.status === 'out_of_order'">
+              <div class="eq-main">
+                <div class="eq-title-line">
+                  <span class="eq-label">{{ item.label }}</span>
+                  <span class="eq-type-chip">{{ equipmentDisplayName(item.equipmentType) }}</span>
+                  @if (item.quantity > 1) {
+                    <span class="eq-qty-chip">×{{ item.quantity }}</span>
+                  }
+                </div>
+                @if (item.notes) {
+                  <div class="eq-notes">{{ item.notes }}</div>
+                }
+              </div>
+
+              <div class="eq-actions">
+                <mat-slide-toggle
+                  [checked]="item.status === 'available'"
+                  (change)="toggleEquipmentStatus(item)"
+                >
+                  {{ item.status === 'available' ? 'Available' : 'Out of Order' }}
+                </mat-slide-toggle>
+              </div>
+            </div>
+          } @empty {
+            <p class="empty-hint">No equipment matches this filter yet. Add machines above.</p>
+          }
+        </div>
+      </mat-card>
+    } @else {
+      <mat-card appearance="outlined" class="detail-card">
+        <p class="empty-hint">Select or create a gym to edit its equipment.</p>
+      </mat-card>
+    }
+  </main>
+</div>
+
+<!-- Native <dialog> modal for Create Gym (Modern Web Guidance) -->
+<dialog
+  #newGymDialog
+  class="gym-dialog"
+  closedby="any"
+  aria-labelledby="new-gym-title"
+>
+  <h1 id="new-gym-title">Create new gym</h1>
+  <form class="dialog-form" (ngSubmit)="submitNewGym()">
+    <div class="native-field">
+      <label for="gym-name">Gym name</label>
+      <input
+        id="gym-name"
+        name="gymName"
+        type="text"
+        required
+        minlength="2"
+        autofocus
+        placeholder="e.g. One Rincon Gym"
+        [ngModel]="newGymName()"
+        (ngModelChange)="newGymName.set($event)"
+      />
+      <div class="error-msg">Please enter a gym name (at least 2 characters).</div>
+    </div>
+
+    <div class="native-row">
+      <div class="native-field">
+        <label for="gym-visibility">Visibility</label>
+        <select
+          id="gym-visibility"
+          name="gymVisibility"
+          [ngModel]="newGymVisibility()"
+          (ngModelChange)="newGymVisibility.set($event)"
+        >
+          <option value="hub">Shared on hub (all household users)</option>
+          <option value="private">Private (only me)</option>
+        </select>
+      </div>
+
+      <div class="native-field">
+        <label for="gym-radius">Geofence radius (m)</label>
+        <input
+          id="gym-radius"
+          name="gymRadius"
+          type="number"
+          min="25"
+          max="1000"
+          [ngModel]="newGymRadius()"
+          (ngModelChange)="newGymRadius.set($event)"
+        />
+      </div>
+    </div>
+
+    <div class="native-field">
+      <label for="gym-wifi">Wi-Fi SSID (optional, for instant auto-match)</label>
+      <input
+        id="gym-wifi"
+        name="gymWifi"
+        type="text"
+        placeholder="e.g. OneRincon-Resident"
+        [ngModel]="newGymWifiSsid()"
+        (ngModelChange)="newGymWifiSsid.set($event)"
+      />
+    </div>
+
+    <div class="native-field">
+      <label for="gym-notes">Notes (optional)</label>
+      <textarea
+        id="gym-notes"
+        name="gymNotes"
+        rows="2"
+        placeholder="Hours, unit conventions, rack quirks…"
+        [ngModel]="newGymNotes()"
+        (ngModelChange)="newGymNotes.set($event)"
+      ></textarea>
+    </div>
+
+    <div class="dialog-actions">
+      <button mat-button type="button" (click)="closeNewGymModal()">Cancel</button>
+      <button mat-flat-button type="submit" [disabled]="!newGymName().trim()">Create gym</button>
+    </div>
+  </form>
+</dialog>

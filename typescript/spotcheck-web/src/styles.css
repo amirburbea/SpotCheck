@@ -1,0 +1,129 @@
+:root {
+  --bg-light: #f6f8f7;
+  --bg-dark: #0a0d0b;
+  --surface-light: #ffffff;
+  --surface-dark: #121714;
+  --surface-elevated-light: #eef3f0;
+  --surface-elevated-dark: #19211d;
+  --border-light: #d7e0db;
+  --border-dark: #26312b;
+  --text-light: #111915;
+  --text-dark: #f2f6f4;
+  --muted-light: #526158;
+  --muted-dark: #93a39a;
+  --accent-light: #008a47;
+  --accent-dark: #00e676;
+  --accent-contrast-light: #ffffff;
+  --accent-contrast-dark: #04150c;
+  --warn-light: #b26a00;
+  --warn-dark: #ffd54f;
+  --danger-light: #c62828;
+  --danger-dark: #ff8a80;
+
+  --bg: var(--bg-light);
+  --surface: var(--surface-light);
+  --surface-elevated: var(--surface-elevated-light);
+  --border: var(--border-light);
+  --text: var(--text-light);
+  --muted: var(--muted-light);
+  --accent: var(--accent-light);
+  --accent-contrast: var(--accent-contrast-light);
+  --warn: var(--warn-light);
+  --danger: var(--danger-light);
+
+  @media (prefers-color-scheme: dark) {
+    --bg: var(--bg-dark);
+    --surface: var(--surface-dark);
+    --surface-elevated: var(--surface-elevated-dark);
+    --border: var(--border-dark);
+    --text: var(--text-dark);
+    --muted: var(--muted-dark);
+    --accent: var(--accent-dark);
+    --accent-contrast: var(--accent-contrast-dark);
+    --warn: var(--warn-dark);
+    --danger: var(--danger-dark);
+  }
+
+  @supports (color: light-dark(white, black)) {
+    --bg: light-dark(var(--bg-light), var(--bg-dark));
+    --surface: light-dark(var(--surface-light), var(--surface-dark));
+    --surface-elevated: light-dark(var(--surface-elevated-light), var(--surface-elevated-dark));
+    --border: light-dark(var(--border-light), var(--border-dark));
+    --text: light-dark(var(--text-light), var(--text-dark));
+    --muted: light-dark(var(--muted-light), var(--muted-dark));
+    --accent: light-dark(var(--accent-light), var(--accent-dark));
+    --accent-contrast: light-dark(var(--accent-contrast-light), var(--accent-contrast-dark));
+    --warn: light-dark(var(--warn-light), var(--warn-dark));
+    --danger: light-dark(var(--danger-light), var(--danger-dark));
+  }
+
+  color-scheme: light dark;
+  accent-color: var(--accent);
+  scrollbar-color: var(--muted) var(--surface);
+  font-family: 'Google Sans Text', 'Google Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+@supports not (scrollbar-color: auto) {
+  :root {
+    scrollbar-width: auto;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background-color: var(--bg);
+  color: var(--text);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  font-family: 'Google Sans Display', 'Google Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+
+/* Native <dialog> modal scroll containment */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Form validation only after interaction */
+input:user-invalid,
+select:user-invalid,
+textarea:user-invalid {
+  border-color: var(--danger);
+}
+
+input:user-valid,
+select:user-valid {
+  border-color: var(--accent);
+}
+
+.error-msg {
+  display: none;
+  color: var(--danger);
+  font-size: 0.8125rem;
+  margin-top: 0.25rem;
+}
+
+:is(input, select, textarea):user-invalid + .error-msg {
+  display: block;
+}
