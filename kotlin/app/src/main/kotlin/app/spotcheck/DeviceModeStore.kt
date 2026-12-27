@@ -1,6 +1,7 @@
 package app.spotcheck
 
 import android.content.Context
+import app.spotcheck.ui.ThemePreference
 
 enum class AppMode { UNSET, SPOTTER, COMPANION }
 
@@ -9,6 +10,8 @@ interface DeviceModeStore {
     fun setMode(mode: AppMode)
     fun getBrainWsUrl(): String
     fun setBrainWsUrl(url: String)
+    fun getThemePreference(): ThemePreference
+    fun setThemePreference(pref: ThemePreference)
 }
 
 class SharedPrefsDeviceModeStore(context: Context) : DeviceModeStore {
@@ -30,9 +33,19 @@ class SharedPrefsDeviceModeStore(context: Context) : DeviceModeStore {
         prefs.edit().putString(KEY_BRAIN_URL, url.trim()).apply()
     }
 
+    override fun getThemePreference(): ThemePreference {
+        val raw = prefs.getString(KEY_THEME, null) ?: return ThemePreference.SYSTEM
+        return runCatching { ThemePreference.valueOf(raw) }.getOrDefault(ThemePreference.SYSTEM)
+    }
+
+    override fun setThemePreference(pref: ThemePreference) {
+        prefs.edit().putString(KEY_THEME, pref.name).apply()
+    }
+
     companion object {
         private const val KEY_MODE = "device_mode"
         private const val KEY_BRAIN_URL = "brain_ws_url"
+        private const val KEY_THEME = "theme_pref"
         const val DEFAULT_BRAIN_WS_URL = "ws://127.0.0.1:5000/ws"
     }
 }

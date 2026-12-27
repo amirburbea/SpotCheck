@@ -16,16 +16,18 @@
   gap: 8px;
 }
 
-.brand-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--accent);
+.brand-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: block;
 }
 
 .brand-title {
-  font-weight: 600;
-  font-size: 1rem;
+  font-family: 'Montserrat', 'Google Sans Flex', system-ui, -apple-system, sans-serif;
+  font-weight: 700;
+  font-size: 1.05rem;
+  letter-spacing: -0.02em;
 }
 
 .brand-subtitle {
@@ -178,6 +180,27 @@
   font-weight: 600;
 }
 
+.gps-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.archive-btn {
+  color: var(--danger);
+}
+
+.dialog-body {
+  margin: 0 0 14px;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.danger-action {
+  background-color: var(--danger);
+  color: #ffffff;
+}
+
 .gym-notes {
   margin: 4px 0 0;
   font-size: 0.85rem;
@@ -230,7 +253,7 @@
 }
 
 .field-unit {
-  width: 82px;
+  width: 96px;
 }
 
 .field-notes {
@@ -308,6 +331,31 @@
 .eq-notes {
   font-size: 0.8rem;
   color: var(--muted);
+}
+
+.eq-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.equipment-edit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-elevated);
+  border-radius: 8px;
+  margin: 4px 0;
+}
+
+.edit-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
 }
 
 .empty-hint {

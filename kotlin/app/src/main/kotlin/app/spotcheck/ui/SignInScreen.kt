@@ -21,7 +21,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -37,10 +36,11 @@ fun SignInScreen(
     onUseDevToken: () -> Unit,
     onSwitchToCompanion: () -> Unit,
 ) {
+    val c = SpotCheckPalette.colors
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(c.background)
             .padding(horizontal = 28.dp, vertical = 40.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -51,14 +51,14 @@ fun SignInScreen(
         ) {
             Text(
                 text = "SpotCheck",
-                color = Color(0xFF00E676),
+                color = c.accent,
                 fontFamily = GoogleSansDisplay,
                 fontSize = 34.sp,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
                 text = "Sign in to connect your Spotter to the Brain",
-                color = Color(0xFFBDBDBD),
+                color = c.muted,
                 fontFamily = GoogleSansText,
                 fontSize = 15.sp,
                 textAlign = TextAlign.Center,
@@ -69,12 +69,12 @@ fun SignInScreen(
             when (authState) {
                 is AuthState.Busy -> {
                     CircularProgressIndicator(
-                        color = Color(0xFF00E676),
+                        color = c.accent,
                         modifier = Modifier.size(36.dp),
                     )
                     Text(
                         text = authState.message,
-                        color = Color(0xFF9E9E9E),
+                        color = c.muted,
                         fontFamily = GoogleSansText,
                         fontSize = 14.sp,
                     )
@@ -88,8 +88,8 @@ fun SignInScreen(
                             .height(52.dp),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF00E676),
-                            contentColor = Color.Black,
+                            containerColor = c.primaryButton,
+                            contentColor = c.onPrimaryButton,
                         ),
                     ) {
                         Text(
@@ -107,11 +107,11 @@ fun SignInScreen(
                                 .fillMaxWidth()
                                 .height(48.dp),
                             shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, Color(0xFF2E3B33)),
+                            border = BorderStroke(1.dp, c.border),
                         ) {
                             Text(
                                 text = "Sign in with Oracle (OCI)",
-                                color = Color.White,
+                                color = c.text,
                                 fontFamily = GoogleSansText,
                                 fontSize = 14.sp,
                             )
@@ -121,7 +121,7 @@ fun SignInScreen(
                     TextButton(onClick = onUseDevToken) {
                         Text(
                             text = "Use Dev Token (local)",
-                            color = Color(0xFF9E9E9E),
+                            color = c.muted,
                             fontFamily = GoogleSansText,
                             fontSize = 14.sp,
                         )
@@ -132,7 +132,7 @@ fun SignInScreen(
                     if (authState is AuthState.Error) {
                         Text(
                             text = authState.message,
-                            color = Color(0xFFFF8A80),
+                            color = c.danger,
                             fontFamily = GoogleSansText,
                             fontSize = 13.sp,
                             textAlign = TextAlign.Center,
@@ -147,8 +147,8 @@ fun SignInScreen(
                                 .height(52.dp),
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF00E676),
-                                contentColor = Color.Black,
+                                containerColor = c.primaryButton,
+                                contentColor = c.onPrimaryButton,
                             ),
                         ) {
                             Text(
@@ -168,8 +168,8 @@ fun SignInScreen(
                                 .height(52.dp),
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF00E676),
-                                contentColor = Color.Black,
+                                containerColor = c.primaryButton,
+                                contentColor = c.onPrimaryButton,
                             ),
                         ) {
                             Text(
@@ -187,11 +187,11 @@ fun SignInScreen(
                             .fillMaxWidth()
                             .height(48.dp),
                         shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, Color(0xFF2E3B33)),
+                        border = BorderStroke(1.dp, c.border),
                     ) {
                         Text(
                             text = "Use Dev Token (local)",
-                            color = Color.White,
+                            color = c.text,
                             fontFamily = GoogleSansText,
                             fontSize = 14.sp,
                         )
@@ -204,7 +204,7 @@ fun SignInScreen(
             TextButton(onClick = onSwitchToCompanion) {
                 Text(
                     text = "Switch to Companion Mode (no sign-in needed)",
-                    color = Color(0xFF78909C),
+                    color = c.muted,
                     fontFamily = GoogleSansText,
                     fontSize = 13.sp,
                 )

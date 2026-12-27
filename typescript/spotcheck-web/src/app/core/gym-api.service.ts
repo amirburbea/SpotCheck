@@ -167,6 +167,24 @@ export class GymApiService {
     }
   }
 
+  async archiveGym(gymId: string): Promise<void> {
+    if (this.mode() === 'live') {
+      try {
+        await firstValueFrom(
+          this.http.delete<void>(`/api/gyms/${gymId}`, { headers: this.headers() }),
+        );
+        return;
+      } catch {
+        this.mode.set('preview');
+      }
+    }
+
+    const idx = this.previewGyms.findIndex((g) => g.gymId === gymId);
+    if (idx >= 0) {
+      this.previewGyms.splice(idx, 1);
+    }
+  }
+
   async listEquipment(gymId: string): Promise<GymEquipmentRecord[]> {
     if (this.mode() === 'live') {
       try {
@@ -239,5 +257,57 @@ export class GymApiService {
         item.notes = notes;
       }
     }
+  }
+
+  async updateEquipment(
+    gymId: string,
+    equipmentId: string,
+    req: AddEquipmentRequest,
+  ): Promise<GymEquipmentRecord> {
+    if (this.mode() === 'live') {
+      try {
+        return await firstValueFrom(
+          this.http.put<GymEquipmentRecord>(
+            `/api/gyms/${gymId}/equipment/${equipmentId}`,
+            req,
+            { headers: this.headers() },
+          ),
+        );
+      } catch {
+        this.mode.set('preview');
+      }
+    }
+
+    const list = this.previewEquipment.get(gymId) ?? [];
+    const target = list.find((e) => e.equipmentId === equipmentId);
+    if (!target) {
+      throw new Error('Equipment not found');
+    }
+    target.equipmentType = req.equipmentType;
+    target.label = req.label.trim();
+    target.quantity = Math.max(1, req.quantity);
+    target.notes = req.notes?.trim() || null;
+    return structuredClone(target);
+  }
+
+  async deleteEquipment(gymId: string, equipmentId: string): Promise<void> {
+    if (this.mode() === 'live') {
+      try {
+        await firstValueFrom(
+          this.http.delete<void>(`/api/gyms/${gymId}/equipment/${equipmentId}`, {
+            headers: this.headers(),
+          }),
+        );
+        return;
+      } catch {
+        this.mode.set('preview');
+      }
+    }
+
+    const list = this.previewEquipment.get(gymId) ?? [];
+    this.previewEquipment.set(
+      gymId,
+      list.filter((e) => e.equipmentId !== equipmentId),
+    );
   }
 }

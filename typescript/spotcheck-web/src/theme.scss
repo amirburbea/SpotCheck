@@ -5,12 +5,12 @@ html {
 
   @include mat.theme((
     color: (
-      primary: mat.$green-palette,
-      tertiary: mat.$cyan-palette,
+      primary: mat.$azure-palette,
+      tertiary: mat.$blue-palette,
     ),
     typography: (
-      plain-family: ('Google Sans Text', 'Google Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif),
-      brand-family: ('Google Sans Display', 'Google Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif),
+      plain-family: ('Google Sans Flex', 'Google Sans Text', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif),
+      brand-family: ('Montserrat', 'Google Sans Flex', system-ui, -apple-system, sans-serif),
     ),
     density: -2,
   ));

@@ -12,7 +12,9 @@ import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.FragmentActivity
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -77,7 +79,10 @@ import app.spotcheck.ui.ModePickerScreen
 import app.spotcheck.ui.PlannedExercise
 import app.spotcheck.ui.RestAndCoachScreen
 import app.spotcheck.ui.SignInScreen
+import app.spotcheck.ui.SpotCheckPalette
+import app.spotcheck.ui.SpotCheckTheme
 import app.spotcheck.ui.SpotterStep
+import app.spotcheck.ui.ThemePreference
 import app.spotcheck.ui.UpNextScreen
 import app.spotcheck.ui.WeightUnit
 import app.spotcheck.ui.displayToKg
@@ -97,6 +102,7 @@ class MainActivity : FragmentActivity() {
     private lateinit var companionPipeline: CompanionPosePipeline
 
     private var appMode by mutableStateOf(AppMode.UNSET)
+    private var themePref by mutableStateOf(ThemePreference.SYSTEM)
     private var spotterStep by mutableStateOf(SpotterStep.LOBBY)
     private var brainWsUrl by mutableStateOf(SharedPrefsDeviceModeStore.DEFAULT_BRAIN_WS_URL)
     private var poseSource by mutableStateOf<PoseSource?>(null)
@@ -161,6 +167,7 @@ class MainActivity : FragmentActivity() {
 
         modeStore = SharedPrefsDeviceModeStore(this)
         brainWsUrl = modeStore.getBrainWsUrl()
+        themePref = modeStore.getThemePreference()
         authManager = AppAuthSessionManager(this)
         brainClient = OkHttpBrainClient(authManager, lifecycleScope)
         audioCues = AndroidAudioCueController(this)
@@ -222,6 +229,8 @@ class MainActivity : FragmentActivity() {
         activateMode(modeStore.getMode(), persist = false)
 
         setContent {
+            SpotCheckTheme(preference = themePref) {
+            val palette = SpotCheckPalette.colors
             val drawerState = rememberDrawerState(DrawerValue.Closed)
             val uiScope = rememberCoroutineScope()
             var showBrainUrlDialog by remember { mutableStateOf(false) }
@@ -321,38 +330,38 @@ class MainActivity : FragmentActivity() {
                     drawerState = drawerState,
                     drawerContent = {
                         ModalDrawerSheet(
-                            drawerContainerColor = Color(0xFF121614),
-                            drawerContentColor = Color.White,
+                            drawerContainerColor = palette.surface,
+                            drawerContentColor = palette.text,
                         ) {
                             Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp)) {
                                 Text(
                                     text = "SpotCheck",
-                                    color = Color(0xFF00E676),
+                                    color = palette.accent,
                                     fontFamily = GoogleSansDisplay,
                                     fontSize = 22.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 Text(
                                     text = if (appMode == AppMode.SPOTTER) "Spotter Mode" else "Companion Mode",
-                                    color = Color(0xFF9E9E9E),
+                                    color = palette.muted,
                                     fontFamily = GoogleSansText,
                                     fontSize = 13.sp,
                                 )
                                 if (appMode == AppMode.SPOTTER && authState is AuthState.SignedIn) {
                                     Text(
                                         text = (authState as AuthState.SignedIn).displayName,
-                                        color = Color(0xFF78909C),
+                                        color = palette.muted,
                                         fontFamily = GoogleSansText,
                                         fontSize = 12.sp,
                                     )
                                 }
                             }
-                            HorizontalDivider(color = Color(0xFF26302A))
+                            HorizontalDivider(color = palette.border)
                             Spacer(modifier = Modifier.height(8.dp))
 
                             val itemColors = NavigationDrawerItemDefaults.colors(
                                 unselectedContainerColor = Color.Transparent,
-                                unselectedTextColor = Color.White,
+                                unselectedTextColor = palette.text,
                             )
 
                             val targetMode = if (appMode == AppMode.SPOTTER) AppMode.COMPANION else AppMode.SPOTTER
@@ -386,12 +395,51 @@ class MainActivity : FragmentActivity() {
                                 val peers by bleHub.connectedPeers.collectAsState()
 
                                 HorizontalDivider(
-                                    color = Color(0xFF26302A),
+                                    color = palette.border,
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                )
+                                Text(
+                                    text = "Theme",
+                                    color = palette.muted,
+                                    fontFamily = GoogleSansText,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 20.dp, vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    for (opt in ThemePreference.entries) {
+                                        val active = themePref == opt
+                                        Text(
+                                            text = opt.label,
+                                            color = if (active) palette.onPrimaryButton else palette.text,
+                                            fontFamily = GoogleSansText,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                            modifier = Modifier
+                                                .background(
+                                                    if (active) palette.primaryButton else palette.surfaceElevated,
+                                                    RoundedCornerShape(10.dp),
+                                                )
+                                                .clickable {
+                                                    themePref = opt
+                                                    modeStore.setThemePreference(opt)
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        )
+                                    }
+                                }
+
+                                HorizontalDivider(
+                                    color = palette.border,
                                     modifier = Modifier.padding(vertical = 8.dp),
                                 )
                                 Text(
                                     text = "Gym",
-                                    color = Color(0xFF9E9E9E),
+                                    color = palette.muted,
                                     fontFamily = GoogleSansText,
                                     fontSize = 12.sp,
                                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
@@ -402,7 +450,7 @@ class MainActivity : FragmentActivity() {
                                         label = {
                                             Text(
                                                 text = if (isCurrent) "$gym ✓" else gym,
-                                                color = if (isCurrent) Color(0xFF00E676) else Color.White,
+                                                color = if (isCurrent) palette.accent else palette.text,
                                                 fontFamily = GoogleSansText,
                                             )
                                         },
@@ -416,12 +464,12 @@ class MainActivity : FragmentActivity() {
                                 }
 
                                 HorizontalDivider(
-                                    color = Color(0xFF26302A),
+                                    color = palette.border,
                                     modifier = Modifier.padding(vertical = 8.dp),
                                 )
                                 Text(
                                     text = "Companions",
-                                    color = Color(0xFF9E9E9E),
+                                    color = palette.muted,
                                     fontFamily = GoogleSansText,
                                     fontSize = 12.sp,
                                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
@@ -431,7 +479,7 @@ class MainActivity : FragmentActivity() {
                                     label = {
                                         Text(
                                             text = if (companionState == CompanionLinkState.SCANNING) "Scanning for Companion…" else "+ Add Companion",
-                                            color = Color(0xFF00E676),
+                                            color = palette.accent,
                                             fontFamily = GoogleSansText,
                                         )
                                     },
@@ -460,13 +508,13 @@ class MainActivity : FragmentActivity() {
                                     ) {
                                         Text(
                                             text = peer.label,
-                                            color = Color.White,
+                                            color = palette.text,
                                             fontFamily = GoogleSansText,
                                             fontSize = 14.sp,
                                         )
                                         Text(
                                             text = "✕",
-                                            color = Color(0xFFFF8A80),
+                                            color = palette.danger,
                                             fontSize = 16.sp,
                                             modifier = Modifier
                                                 .clickable { bleHub.disconnectPeer(peer.address) }
@@ -476,7 +524,7 @@ class MainActivity : FragmentActivity() {
                                 }
 
                                 HorizontalDivider(
-                                    color = Color(0xFF26302A),
+                                    color = palette.border,
                                     modifier = Modifier.padding(vertical = 8.dp),
                                 )
                                 NavigationDrawerItem(
@@ -489,7 +537,7 @@ class MainActivity : FragmentActivity() {
                                     },
                                 )
                                 NavigationDrawerItem(
-                                    label = { Text("Sign out", color = Color(0xFFFF8A80), fontFamily = GoogleSansText) },
+                                    label = { Text("Sign out", color = palette.danger, fontFamily = GoogleSansText) },
                                     selected = false,
                                     colors = itemColors,
                                     onClick = {
@@ -673,15 +721,15 @@ class MainActivity : FragmentActivity() {
                             if (showExercisePickerDialog) {
                                 AlertDialog(
                                     onDismissRequest = { showExercisePickerDialog = false },
-                                    containerColor = Color(0xFF121614),
-                                    titleContentColor = Color.White,
+                                    containerColor = palette.surface,
+                                    titleContentColor = palette.text,
                                     title = { Text("Pick an exercise", fontFamily = GoogleSansDisplay) },
                                     text = {
                                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                             workoutExercises.forEachIndexed { idx, ex ->
                                                 Text(
                                                     text = "${ex.name} (${ex.equipment})",
-                                                    color = if (idx == currentExerciseIndex) Color(0xFF00E676) else Color.White,
+                                                    color = if (idx == currentExerciseIndex) palette.accent else palette.text,
                                                     fontFamily = GoogleSansText,
                                                     fontSize = 15.sp,
                                                     modifier = Modifier
@@ -786,6 +834,7 @@ class MainActivity : FragmentActivity() {
                         }
                     },
                 )
+            }
             }
         }
     }

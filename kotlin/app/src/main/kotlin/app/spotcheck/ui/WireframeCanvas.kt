@@ -38,7 +38,7 @@ fun WireframeCanvas(
             val inset = 12.dp.toPx()
             val inSafeZone = frame != null && frame.isTargetLocked
             drawRect(
-                color = if (inSafeZone) Color(0x6600E676) else Color(0x66FFC107),
+                color = if (inSafeZone) Color(0x6660A5FA) else Color(0x66F2C14E),
                 topLeft = Offset(inset, inset),
                 size = Size(size.width - inset * 2f, size.height - inset * 2f),
                 style = Stroke(
@@ -60,7 +60,7 @@ fun WireframeCanvas(
                 (lms[11].y + lms[12].y) * 0.5f * size.height,
             )
             drawLine(
-                color = Color(0xFF00E5FF),
+                color = Color(0xFF60A5FA),
                 start = pt(0),
                 end = shoulderMid,
                 strokeWidth = 7f,
@@ -73,7 +73,7 @@ fun WireframeCanvas(
             if (lms[a].visibility < 0.55f || lms[b].visibility < 0.55f) continue
             val isWarn = a in highlightJoints || b in highlightJoints
             drawLine(
-                color = if (isWarn) Color(0xFFFF5252) else Color(0xFF00E5FF),
+                color = if (isWarn) Color(0xFFE06C65) else Color(0xFF60A5FA),
                 start = pt(a),
                 end = pt(b),
                 strokeWidth = if (isWarn) 10f else 7f,
@@ -87,7 +87,7 @@ fun WireframeCanvas(
             if (lms[idx].visibility < 0.55f) continue
             val isWarn = idx in highlightJoints
             drawCircle(
-                color = if (isWarn) Color(0xFFFF1744) else Color(0xFF00E676),
+                color = if (isWarn) Color(0xFFE05252) else Color(0xFF93C5FD),
                 radius = if (idx == 0) 16f else 8f,
                 center = pt(idx),
             )

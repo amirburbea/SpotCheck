@@ -59,10 +59,32 @@ private val DurationPresets = listOf(
     null to "Open",
 )
 
-private val CardSurface = Color(0xFF121614)
-private val CardBorder = Color(0xFF26302A)
-private val AccentGreen = Color(0xFF00E676)
-private val MutedText = Color(0xFF9E9E9E)
+private val CardSurface: Color
+    @Composable get() = SpotCheckPalette.colors.surface
+private val CardBorder: Color
+    @Composable get() = SpotCheckPalette.colors.border
+private val AccentGreen: Color
+    @Composable get() = SpotCheckPalette.colors.accent
+private val HunterButton: Color
+    @Composable get() = SpotCheckPalette.colors.primaryButton
+private val SoftTeal: Color
+    @Composable get() = SpotCheckPalette.colors.accent
+private val MutedText: Color
+    @Composable get() = SpotCheckPalette.colors.muted
+private val PageBg: Color
+    @Composable get() = SpotCheckPalette.colors.background
+private val TextPrimary: Color
+    @Composable get() = SpotCheckPalette.colors.text
+private val SurfaceElev: Color
+    @Composable get() = SpotCheckPalette.colors.surfaceElevated
+private val AccentSurface: Color
+    @Composable get() = SpotCheckPalette.colors.accentSurface
+private val AccentBorder: Color
+    @Composable get() = SpotCheckPalette.colors.accentBorder
+private val WarnColor: Color
+    @Composable get() = SpotCheckPalette.colors.warn
+private val DangerColor: Color
+    @Composable get() = SpotCheckPalette.colors.danger
 
 @Composable
 private fun ConnectionBadge(
@@ -71,8 +93,8 @@ private fun ConnectionBadge(
 ) {
     val (label, color) = when (connectionState) {
         ConnectionState.CONNECTED -> "Brain connected" to AccentGreen
-        ConnectionState.CONNECTING -> "Connecting…" to Color(0xFFFFC107)
-        ConnectionState.RECONNECTING -> "Reconnecting…" to Color(0xFFFFC107)
+        ConnectionState.CONNECTING -> "Connecting…" to WarnColor
+        ConnectionState.RECONNECTING -> "Reconnecting…" to WarnColor
         ConnectionState.DISCONNECTED -> "Offline · Tap to connect" to MutedText
     }
     Text(
@@ -82,7 +104,7 @@ private fun ConnectionBadge(
         fontSize = 12.sp,
         fontWeight = FontWeight.Medium,
         modifier = Modifier
-            .background(Color(0xFF141A17), RoundedCornerShape(12.dp))
+            .background(SurfaceElev, RoundedCornerShape(12.dp))
             .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 5.dp),
@@ -110,7 +132,7 @@ fun GymLobbyScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(PageBg)
             .statusBarsPadding()
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
@@ -128,7 +150,7 @@ fun GymLobbyScreen(
             ) {
                 Text(
                     text = "☰",
-                    color = Color.White,
+                    color = TextPrimary,
                     fontSize = 22.sp,
                     modifier = Modifier
                         .clickable(onClick = onOpenMenu)
@@ -169,13 +191,13 @@ fun GymLobbyScreen(
                     val selected = selectedDurationMin == mins
                     Text(
                         text = if (selected) "$label ✓" else label,
-                        color = if (selected) Color.Black else Color.LightGray,
+                        color = if (selected) Color.White else TextPrimary,
                         fontFamily = GoogleSansText,
                         fontSize = 13.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                         modifier = Modifier
                             .background(
-                                if (selected) AccentGreen else Color(0xFF1C211E),
+                                if (selected) HunterButton else SurfaceElev,
                                 RoundedCornerShape(14.dp),
                             )
                             .clickable { onSelectDuration(mins) }
@@ -204,14 +226,14 @@ fun GymLobbyScreen(
                 )
                 Text(
                     text = "Full Body Strength",
-                    color = Color.White,
+                    color = TextPrimary,
                     fontFamily = GoogleSansDisplay,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
                     text = plannedExercises.joinToString(" · ") { it.name },
-                    color = Color(0xFFBDBDBD),
+                    color = MutedText,
                     fontFamily = GoogleSansText,
                     fontSize = 13.sp,
                     maxLines = 2,
@@ -225,8 +247,8 @@ fun GymLobbyScreen(
                         .height(50.dp),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = AccentGreen,
-                        contentColor = Color.Black,
+                        containerColor = HunterButton,
+                        contentColor = Color.White,
                     ),
                 ) {
                     Text(
@@ -250,7 +272,7 @@ fun GymLobbyScreen(
         ) {
             Text(
                 text = "Freestyle / One-Off Workout",
-                color = Color.White,
+                color = TextPrimary,
                 fontFamily = GoogleSansText,
                 fontSize = 14.sp,
             )
@@ -275,7 +297,7 @@ fun GymLobbyScreen(
                 Column {
                     Text(
                         text = "Companion cameras",
-                        color = Color.White,
+                        color = TextPrimary,
                         fontFamily = GoogleSansText,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
@@ -329,7 +351,7 @@ fun UpNextScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(PageBg)
             .statusBarsPadding()
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
@@ -348,7 +370,7 @@ fun UpNextScreen(
             ) {
                 Text(
                     text = "☰",
-                    color = Color.White,
+                    color = TextPrimary,
                     fontSize = 22.sp,
                     modifier = Modifier
                         .clickable(onClick = onOpenMenu)
@@ -361,13 +383,13 @@ fun UpNextScreen(
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
-                        .background(Color(0xFF102016), RoundedCornerShape(10.dp))
+                        .background(AccentSurface, RoundedCornerShape(10.dp))
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                 )
                 if (companionCount > 0) {
                     Text(
                         text = "+$companionCount cam",
-                        color = Color.Cyan,
+                        color = SoftTeal,
                         fontFamily = GoogleSansText,
                         fontSize = 12.sp,
                     )
@@ -416,7 +438,7 @@ fun UpNextScreen(
 
                 Text(
                     text = exercise.name,
-                    color = Color.White,
+                    color = TextPrimary,
                     fontFamily = GoogleSansDisplay,
                     fontSize = 26.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -424,7 +446,7 @@ fun UpNextScreen(
 
                 Text(
                     text = "${exercise.targetSets} sets × ${exercise.targetReps} reps · Rest ${formatClock(exercise.restSeconds)}",
-                    color = Color(0xFFBDBDBD),
+                    color = MutedText,
                     fontFamily = GoogleSansText,
                     fontSize = 14.sp,
                 )
@@ -435,7 +457,7 @@ fun UpNextScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xFF181E1B), RoundedCornerShape(12.dp))
+                        .background(SurfaceElev, RoundedCornerShape(12.dp))
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
@@ -457,8 +479,8 @@ fun UpNextScreen(
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier
-                                .background(Color(0xFF102016), RoundedCornerShape(8.dp))
-                                .border(1.dp, Color(0xFF284836), RoundedCornerShape(8.dp))
+                                .background(AccentSurface, RoundedCornerShape(8.dp))
+                                .border(1.dp, AccentBorder, RoundedCornerShape(8.dp))
                                 .clickable(onClick = onToggleWeightUnit)
                                 .padding(horizontal = 8.dp, vertical = 3.dp),
                         )
@@ -468,26 +490,26 @@ fun UpNextScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         OutlinedButton(onClick = { onAdjustWeight(-step) }) {
-                            Text("-$stepLabel", color = Color.White, fontFamily = GoogleSansText)
+                            Text("-$stepLabel", color = TextPrimary, fontFamily = GoogleSansText)
                         }
                         Text(
                             text = formatWeight(exercise.weightKg, exercise.weightUnit),
-                            color = Color.White,
+                            color = TextPrimary,
                             fontFamily = GoogleSansDisplay,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
                         OutlinedButton(onClick = { onAdjustWeight(step) }) {
-                            Text("+$stepLabel", color = Color.White, fontFamily = GoogleSansText)
+                            Text("+$stepLabel", color = TextPrimary, fontFamily = GoogleSansText)
                         }
                     }
                 }
 
                 // Optional demo & form instructions button
                 Surface(
-                    color = Color(0xFF16241C),
+                    color = AccentSurface,
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Color(0xFF284836)),
+                    border = BorderStroke(1.dp, AccentBorder),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(onClick = onOpenInstructions),
@@ -545,7 +567,7 @@ fun UpNextScreen(
             shape = RoundedCornerShape(12.dp),
             border = BorderStroke(1.dp, CardBorder),
         ) {
-            Text("+ Pick One-Off Exercise", color = Color.White, fontFamily = GoogleSansText, fontSize = 14.sp)
+            Text("+ Pick One-Off Exercise", color = TextPrimary, fontFamily = GoogleSansText, fontSize = 14.sp)
         }
 
         Spacer(modifier = Modifier.height(4.dp))
@@ -580,13 +602,13 @@ fun UpNextScreen(
                 shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(1.dp, CardBorder),
             ) {
-                Text("Skip Alignment", color = Color.White, fontFamily = GoogleSansText, fontSize = 13.sp)
+                Text("Skip Alignment", color = TextPrimary, fontFamily = GoogleSansText, fontSize = 13.sp)
             }
             OutlinedButton(
                 onClick = onPushToTalk,
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, Color(0xFF284836)),
+                border = BorderStroke(1.dp, AccentBorder),
             ) {
                 Text("Ask Coach (PTT)", color = AccentGreen, fontFamily = GoogleSansText, fontSize = 13.sp)
             }
@@ -647,7 +669,7 @@ fun CameraAlignmentScreen(
                 OutlinedButton(onClick = onToggleRearDisplay) {
                     Text(
                         text = if (rearDisplayActive) "Inner" else "Rear",
-                        color = Color.Cyan,
+                        color = SoftTeal,
                         fontFamily = GoogleSansText,
                         fontSize = 12.sp,
                     )
@@ -832,7 +854,7 @@ fun LiveSetScreen(
                     OutlinedButton(onClick = onToggleRearDisplay) {
                         Text(
                             text = if (rearDisplayActive) "Inner" else "Rear",
-                            color = Color.Cyan,
+                            color = SoftTeal,
                             fontFamily = GoogleSansText,
                             fontSize = 12.sp,
                         )
@@ -919,7 +941,7 @@ fun LiveSetScreen(
                     .height(54.dp),
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isSetActive) Color(0xFFD32F2F) else Color(0xFF00C853),
+                    containerColor = if (isSetActive) Color(0xFFB83B3B) else HunterButton,
                     contentColor = Color.White,
                 ),
             ) {
@@ -961,7 +983,7 @@ fun RestAndCoachScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(PageBg)
             .statusBarsPadding()
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
@@ -980,7 +1002,7 @@ fun RestAndCoachScreen(
             ) {
                 Text(
                     text = "☰",
-                    color = Color.White,
+                    color = TextPrimary,
                     fontSize = 22.sp,
                     modifier = Modifier
                         .clickable(onClick = onOpenMenu)
@@ -992,12 +1014,12 @@ fun RestAndCoachScreen(
                     fontFamily = GoogleSansText,
                     fontSize = 13.sp,
                     modifier = Modifier
-                        .background(Color(0xFF102016), RoundedCornerShape(10.dp))
+                        .background(AccentSurface, RoundedCornerShape(10.dp))
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                 )
             }
             TextButton(onClick = onRealign) {
-                Text("Re-align", color = Color.Cyan, fontFamily = GoogleSansText)
+                Text("Re-align", color = SoftTeal, fontFamily = GoogleSansText)
             }
         }
 
@@ -1060,7 +1082,7 @@ fun RestAndCoachScreen(
                 )
                 Text(
                     text = "${lastSet.reps} reps · ${formatClock(lastSet.durationSec)} · ${formatWeight(lastSet.weightKg, exercise.weightUnit)}",
-                    color = Color.White,
+                    color = TextPrimary,
                     fontFamily = GoogleSansDisplay,
                     fontSize = 19.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -1072,7 +1094,7 @@ fun RestAndCoachScreen(
                         } else {
                             "Flags: ${lastSet.formFlags.joinToString(", ")}"
                         },
-                    color = Color(0xFFFFD54F),
+                    color = WarnColor,
                     fontFamily = GoogleSansText,
                     fontSize = 14.sp,
                 )
@@ -1098,8 +1120,8 @@ fun RestAndCoachScreen(
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier
-                                    .background(Color(0xFF102016), RoundedCornerShape(8.dp))
-                                    .border(1.dp, Color(0xFF284836), RoundedCornerShape(8.dp))
+                                    .background(AccentSurface, RoundedCornerShape(8.dp))
+                                    .border(1.dp, AccentBorder, RoundedCornerShape(8.dp))
                                     .clickable(onClick = onToggleWeightUnit)
                                     .padding(horizontal = 8.dp, vertical = 3.dp),
                             )
@@ -1109,17 +1131,17 @@ fun RestAndCoachScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             OutlinedButton(onClick = { onAdjustWeight(-step) }) {
-                                Text("-$stepLabel", color = Color.White, fontFamily = GoogleSansText)
+                                Text("-$stepLabel", color = TextPrimary, fontFamily = GoogleSansText)
                             }
                             Text(
                                 text = formatWeight(exercise.weightKg, exercise.weightUnit, compactBodyweight = true),
-                                color = Color.White,
+                                color = TextPrimary,
                                 fontFamily = GoogleSansDisplay,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             OutlinedButton(onClick = { onAdjustWeight(step) }) {
-                                Text("+$stepLabel", color = Color.White, fontFamily = GoogleSansText)
+                                Text("+$stepLabel", color = TextPrimary, fontFamily = GoogleSansText)
                             }
                         }
                     }
@@ -1161,7 +1183,7 @@ fun RestAndCoachScreen(
             ) {
                 Text(
                     text = if (hasMoreSets) "Finish Exercise" else "Next Exercise →",
-                    color = Color.White,
+                    color = TextPrimary,
                     fontFamily = GoogleSansText,
                 )
             }
@@ -1169,7 +1191,7 @@ fun RestAndCoachScreen(
                 onClick = onPushToTalk,
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, Color(0xFF284836)),
+                border = BorderStroke(1.dp, AccentBorder),
             ) {
                 Text("Ask Coach (PTT)", color = AccentGreen, fontFamily = GoogleSansText)
             }
@@ -1201,8 +1223,8 @@ fun ExerciseInstructionsDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CardSurface,
-        titleContentColor = Color.White,
-        textContentColor = Color(0xFFBDBDBD),
+        titleContentColor = TextPrimary,
+        textContentColor = MutedText,
         title = {
             Column {
                 Text(
@@ -1250,7 +1272,7 @@ fun ExerciseInstructionsDialog(
 
                 Text(
                     text = "Key cues",
-                    color = Color.White,
+                    color = TextPrimary,
                     fontFamily = GoogleSansText,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 14.sp,
@@ -1265,7 +1287,7 @@ fun ExerciseInstructionsDialog(
 
                 Text(
                     text = "Camera placement",
-                    color = Color.White,
+                    color = TextPrimary,
                     fontFamily = GoogleSansText,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 14.sp,

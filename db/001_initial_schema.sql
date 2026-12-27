@@ -22,6 +22,7 @@ CREATE TABLE gym (
   longitude             double precision,
   geofence_radius_m     int NOT NULL DEFAULT 150 CHECK (geofence_radius_m > 0),
   notes                 text,
+  archived_at           timestamptz,
   created_at            timestamptz NOT NULL DEFAULT now()
 );
 

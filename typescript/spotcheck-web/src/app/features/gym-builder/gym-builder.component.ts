@@ -15,6 +15,7 @@ import { MatDividerModule } from '@angular/material/divider';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatMenuModule } from '@angular/material/menu';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
@@ -32,6 +33,7 @@ import {
 } from '../../core/gym.models';
 
 type StatusFilter = 'all' | EquipmentStatus;
+type ColorSchemePref = 'system' | 'light' | 'dark';
 
 @Component({
   selector: 'app-gym-builder',
@@ -45,6 +47,7 @@ type StatusFilter = 'all' | EquipmentStatus;
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
+    MatMenuModule,
     MatSelectModule,
     MatSlideToggleModule,
     MatSnackBarModule,
@@ -60,15 +63,21 @@ export class GymBuilderComponent implements OnInit {
   private readonly snackBar = inject(MatSnackBar);
 
   private readonly newGymDialog = viewChild<ElementRef<HTMLDialogElement>>('newGymDialog');
+  private readonly archiveGymDialog = viewChild<ElementRef<HTMLDialogElement>>('archiveGymDialog');
 
   readonly catalog = EQUIPMENT_CATALOG;
   readonly apiMode = this.api.mode;
+  readonly colorScheme = signal<ColorSchemePref>('system');
 
   readonly gyms = signal<GymRecord[]>([]);
   readonly selectedGymId = signal<string | null>(null);
   readonly equipment = signal<GymEquipmentRecord[]>([]);
   readonly statusFilter = signal<StatusFilter>('all');
   readonly loading = signal<boolean>(false);
+
+  readonly sortedGyms = computed(() =>
+    [...this.gyms()].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })),
+  );
 
   readonly selectedGym = computed(() => {
     const id = this.selectedGymId();
@@ -78,7 +87,10 @@ export class GymBuilderComponent implements OnInit {
   readonly filteredEquipment = computed(() => {
     const filter = this.statusFilter();
     const list = this.equipment();
-    return filter === 'all' ? list : list.filter((e) => e.status === filter);
+    const filtered = filter === 'all' ? list : list.filter((e) => e.status === filter);
+    return [...filtered].sort((a, b) =>
+      a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }),
+    );
   });
 
   readonly availableCount = computed(
@@ -96,6 +108,13 @@ export class GymBuilderComponent implements OnInit {
   protected eqUnit = signal<WeightUnit>('lb');
   protected eqNotes = signal<string>('');
 
+  // Inline edit equipment state
+  protected editingEquipmentId = signal<string | null>(null);
+  protected editEqType = signal<string>('squat_rack');
+  protected editEqLabel = signal<string>('');
+  protected editEqQuantity = signal<number>(1);
+  protected editEqNotes = signal<string>('');
+
   // Create Gym modal form state
   protected newGymName = signal<string>('');
   protected newGymVisibility = signal<GymVisibility>('hub');
@@ -107,7 +126,57 @@ export class GymBuilderComponent implements OnInit {
   protected readonly bearerToken = this.auth.bearerToken;
 
   async ngOnInit(): Promise<void> {
+    this.restoreColorScheme();
     await this.refreshGyms();
+  }
+
+  setColorScheme(pref: ColorSchemePref): void {
+    this.applyColorScheme(pref);
+  }
+
+  colorSchemeIcon(): string {
+    switch (this.colorScheme()) {
+      case 'light':
+        return 'light_mode';
+      case 'dark':
+        return 'dark_mode';
+      default:
+        return 'contrast';
+    }
+  }
+
+  colorSchemeLabel(): string {
+    switch (this.colorScheme()) {
+      case 'light':
+        return 'Light';
+      case 'dark':
+        return 'Dark';
+      default:
+        return 'System';
+    }
+  }
+
+  private applyColorScheme(pref: ColorSchemePref): void {
+    this.colorScheme.set(pref);
+    document.documentElement.style.colorScheme = pref === 'system' ? 'light dark' : pref;
+    try {
+      globalThis.localStorage?.setItem('spotcheck_color_scheme', pref);
+    } catch {
+      // Ignore storage restrictions
+    }
+  }
+
+  private restoreColorScheme(): void {
+    try {
+      const saved = globalThis.localStorage?.getItem('spotcheck_color_scheme');
+      if (saved === 'light' || saved === 'dark' || saved === 'system') {
+        this.applyColorScheme(saved);
+        return;
+      }
+    } catch {
+      // Ignore storage restrictions
+    }
+    this.applyColorScheme('system');
   }
 
   async refreshGyms(): Promise<void> {
@@ -134,6 +203,7 @@ export class GymBuilderComponent implements OnInit {
   async selectGym(gymId: string): Promise<void> {
     this.selectedGymId.set(gymId);
     this.statusFilter.set('all');
+    this.editingEquipmentId.set(null);
     await this.loadEquipment(gymId);
   }
 
@@ -185,6 +255,42 @@ export class GymBuilderComponent implements OnInit {
     this.snackBar.open(`${item.label} marked ${label}`, 'Dismiss', { duration: 2500 });
   }
 
+  startEditEquipment(item: GymEquipmentRecord): void {
+    this.editingEquipmentId.set(item.equipmentId);
+    this.editEqType.set(item.equipmentType);
+    this.editEqLabel.set(item.label);
+    this.editEqQuantity.set(item.quantity);
+    this.editEqNotes.set(item.notes ?? '');
+  }
+
+  cancelEditEquipment(): void {
+    this.editingEquipmentId.set(null);
+  }
+
+  async saveEditEquipment(item: GymEquipmentRecord): Promise<void> {
+    const label = this.editEqLabel().trim() || this.equipmentDisplayName(this.editEqType());
+    const updated = await this.api.updateEquipment(item.gymId, item.equipmentId, {
+      equipmentType: this.editEqType(),
+      label,
+      quantity: Math.max(1, Number(this.editEqQuantity()) || 1),
+      notes: this.editEqNotes().trim() || null,
+    });
+    this.equipment.update((list) =>
+      list.map((e) => (e.equipmentId === item.equipmentId ? updated : e)),
+    );
+    this.editingEquipmentId.set(null);
+    this.snackBar.open(`Updated "${updated.label}"`, 'Dismiss', { duration: 2500 });
+  }
+
+  async deleteEquipment(item: GymEquipmentRecord): Promise<void> {
+    await this.api.deleteEquipment(item.gymId, item.equipmentId);
+    this.equipment.update((list) => list.filter((e) => e.equipmentId !== item.equipmentId));
+    if (this.editingEquipmentId() === item.equipmentId) {
+      this.editingEquipmentId.set(null);
+    }
+    this.snackBar.open(`Removed "${item.label}"`, 'Dismiss', { duration: 2500 });
+  }
+
   openNewGymModal(): void {
     this.newGymName.set('');
     this.newGymVisibility.set('hub');
@@ -200,6 +306,40 @@ export class GymBuilderComponent implements OnInit {
       dlg.returnValue = '';
       dlg.close();
     }
+  }
+
+  openArchiveGymModal(): void {
+    if (!this.selectedGym()) return;
+    this.archiveGymDialog()?.nativeElement.showModal();
+  }
+
+  closeArchiveGymModal(): void {
+    const dlg = this.archiveGymDialog()?.nativeElement;
+    if (dlg) {
+      dlg.returnValue = '';
+      dlg.close();
+    }
+  }
+
+  async confirmArchiveGym(): Promise<void> {
+    const gym = this.selectedGym();
+    if (!gym) return;
+
+    await this.api.archiveGym(gym.gymId);
+    this.closeArchiveGymModal();
+
+    const remaining = this.gyms().filter((g) => g.gymId !== gym.gymId);
+    this.gyms.set(remaining);
+    const nextId = remaining[0]?.gymId ?? null;
+    this.selectedGymId.set(nextId);
+    if (nextId) {
+      await this.loadEquipment(nextId);
+    } else {
+      this.equipment.set([]);
+    }
+    this.snackBar.open(`Archived "${gym.name}" (past workouts preserved)`, 'Dismiss', {
+      duration: 3000,
+    });
   }
 
   async submitNewGym(): Promise<void> {

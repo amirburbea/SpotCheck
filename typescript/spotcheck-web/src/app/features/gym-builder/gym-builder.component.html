@@ -1,6 +1,6 @@
 <mat-toolbar class="top-bar">
   <div class="brand">
-    <span class="brand-dot" aria-hidden="true"></span>
+    <img src="favicon.png" alt="" class="brand-icon" width="24" height="24" />
     <span class="brand-title">SpotCheck</span>
     <span class="brand-subtitle">Gym Builder</span>
   </div>
@@ -13,6 +13,31 @@
     >
       {{ apiMode() === 'live' ? 'Brain live' : 'Local preview' }}
     </span>
+
+    <button
+      mat-icon-button
+      type="button"
+      [matMenuTriggerFor]="themeMenu"
+      [matTooltip]="'Theme: ' + colorSchemeLabel()"
+      [attr.aria-label]="'Theme: ' + colorSchemeLabel()"
+    >
+      <mat-icon fontSet="material-symbols-outlined">{{ colorSchemeIcon() }}</mat-icon>
+    </button>
+
+    <mat-menu #themeMenu="matMenu">
+      <button mat-menu-item type="button" (click)="setColorScheme('light')">
+        <mat-icon fontSet="material-symbols-outlined">light_mode</mat-icon>
+        <span>Light{{ colorScheme() === 'light' ? ' ✓' : '' }}</span>
+      </button>
+      <button mat-menu-item type="button" (click)="setColorScheme('system')">
+        <mat-icon fontSet="material-symbols-outlined">contrast</mat-icon>
+        <span>System{{ colorScheme() === 'system' ? ' ✓' : '' }}</span>
+      </button>
+      <button mat-menu-item type="button" (click)="setColorScheme('dark')">
+        <mat-icon fontSet="material-symbols-outlined">dark_mode</mat-icon>
+        <span>Dark{{ colorScheme() === 'dark' ? ' ✓' : '' }}</span>
+      </button>
+    </mat-menu>
 
     <button mat-stroked-button type="button" (click)="refreshGyms()" [disabled]="loading()">
       <mat-icon fontSet="material-symbols-outlined">refresh</mat-icon>
@@ -34,7 +59,7 @@
     </div>
 
     <div class="gym-list">
-      @for (gym of gyms(); track gym.gymId) {
+      @for (gym of sortedGyms(); track gym.gymId) {
         <button
           type="button"
           class="gym-item"
@@ -81,6 +106,16 @@
               <mat-icon fontSet="material-symbols-outlined">my_location</mat-icon>
               {{ gym.latitude !== null ? 'Update GPS' : 'Pin GPS here' }}
             </button>
+            <button
+              mat-stroked-button
+              type="button"
+              class="archive-btn"
+              matTooltip="Archive gym (preserves past workouts)"
+              (click)="openArchiveGymModal()"
+            >
+              <mat-icon fontSet="material-symbols-outlined">archive</mat-icon>
+              Archive
+            </button>
           </div>
         </div>
 
@@ -107,9 +142,16 @@
         <form class="add-equipment-form" (ngSubmit)="addEquipment()">
           <mat-form-field appearance="outline" class="field-type">
             <mat-label>Equipment type</mat-label>
-            <mat-select [ngModel]="eqType()" (ngModelChange)="onEquipmentTypeChange($event)" name="eqType">
+            <mat-select
+              [ngModel]="eqType()"
+              (ngModelChange)="onEquipmentTypeChange($event)"
+              name="eqType"
+              [matTooltip]="equipmentDisplayName(eqType())"
+            >
               @for (opt of catalog; track opt.slug) {
-                <mat-option [value]="opt.slug">{{ opt.displayName }}</mat-option>
+                <mat-option [value]="opt.slug" [matTooltip]="opt.displayName" matTooltipPosition="right">
+                  {{ opt.displayName }}
+                </mat-option>
               }
             </mat-select>
           </mat-form-field>
@@ -140,9 +182,14 @@
 
           <mat-form-field appearance="outline" class="field-unit">
             <mat-label>Unit</mat-label>
-            <mat-select [ngModel]="eqUnit()" (ngModelChange)="eqUnit.set($event)" name="eqUnit">
-              <mat-option value="lb">lb</mat-option>
-              <mat-option value="kg">kg</mat-option>
+            <mat-select
+              [ngModel]="eqUnit()"
+              (ngModelChange)="eqUnit.set($event)"
+              name="eqUnit"
+              [matTooltip]="eqUnit() === 'lb' ? 'Pounds (lb)' : 'Kilograms (kg)'"
+            >
+              <mat-option value="lb" matTooltip="Pounds (lb)" matTooltipPosition="right">lb</mat-option>
+              <mat-option value="kg" matTooltip="Kilograms (kg)" matTooltipPosition="right">kg</mat-option>
             </mat-select>
           </mat-form-field>
 
@@ -183,29 +230,108 @@
 
         <div class="equipment-list">
           @for (item of filteredEquipment(); track item.equipmentId) {
-            <div class="equipment-row" [class.out-of-order]="item.status === 'out_of_order'">
-              <div class="eq-main">
-                <div class="eq-title-line">
-                  <span class="eq-label">{{ item.label }}</span>
-                  <span class="eq-type-chip">{{ equipmentDisplayName(item.equipmentType) }}</span>
-                  @if (item.quantity > 1) {
-                    <span class="eq-qty-chip">×{{ item.quantity }}</span>
+            @if (editingEquipmentId() === item.equipmentId) {
+              <form class="equipment-edit-row" (ngSubmit)="saveEditEquipment(item)">
+                <mat-form-field appearance="outline" class="field-type">
+                  <mat-label>Type</mat-label>
+                  <mat-select
+                    [ngModel]="editEqType()"
+                    (ngModelChange)="editEqType.set($event)"
+                    name="editType"
+                    [matTooltip]="equipmentDisplayName(editEqType())"
+                  >
+                    @for (opt of catalog; track opt.slug) {
+                      <mat-option [value]="opt.slug" [matTooltip]="opt.displayName" matTooltipPosition="right">
+                        {{ opt.displayName }}
+                      </mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+
+                <mat-form-field appearance="outline" class="field-label">
+                  <mat-label>Label</mat-label>
+                  <input
+                    matInput
+                    name="editLabel"
+                    required
+                    [ngModel]="editEqLabel()"
+                    (ngModelChange)="editEqLabel.set($event)"
+                  />
+                </mat-form-field>
+
+                <mat-form-field appearance="outline" class="field-qty">
+                  <mat-label>Qty</mat-label>
+                  <input
+                    matInput
+                    type="number"
+                    min="1"
+                    max="50"
+                    name="editQty"
+                    [ngModel]="editEqQuantity()"
+                    (ngModelChange)="editEqQuantity.set($event)"
+                  />
+                </mat-form-field>
+
+                <mat-form-field appearance="outline" class="field-notes">
+                  <mat-label>Notes</mat-label>
+                  <input
+                    matInput
+                    name="editNotes"
+                    [ngModel]="editEqNotes()"
+                    (ngModelChange)="editEqNotes.set($event)"
+                  />
+                </mat-form-field>
+
+                <div class="edit-row-actions">
+                  <button mat-flat-button type="submit">Save</button>
+                  <button mat-button type="button" (click)="cancelEditEquipment()">Cancel</button>
+                </div>
+              </form>
+            } @else {
+              <div class="equipment-row" [class.out-of-order]="item.status === 'out_of_order'">
+                <div class="eq-main">
+                  <div class="eq-title-line">
+                    <span class="eq-label">{{ item.label }}</span>
+                    <span class="eq-type-chip">{{ equipmentDisplayName(item.equipmentType) }}</span>
+                    @if (item.quantity > 1) {
+                      <span class="eq-qty-chip">×{{ item.quantity }}</span>
+                    }
+                  </div>
+                  @if (item.notes) {
+                    <div class="eq-notes">{{ item.notes }}</div>
                   }
                 </div>
-                @if (item.notes) {
-                  <div class="eq-notes">{{ item.notes }}</div>
-                }
-              </div>
 
-              <div class="eq-actions">
-                <mat-slide-toggle
-                  [checked]="item.status === 'available'"
-                  (change)="toggleEquipmentStatus(item)"
-                >
-                  {{ item.status === 'available' ? 'Available' : 'Out of Order' }}
-                </mat-slide-toggle>
+                <div class="eq-actions">
+                  <mat-slide-toggle
+                    [checked]="item.status === 'available'"
+                    (change)="toggleEquipmentStatus(item)"
+                  >
+                    {{ item.status === 'available' ? 'Available' : 'Out of Order' }}
+                  </mat-slide-toggle>
+
+                  <button
+                    mat-icon-button
+                    type="button"
+                    matTooltip="Edit equipment"
+                    aria-label="Edit equipment"
+                    (click)="startEditEquipment(item)"
+                  >
+                    <mat-icon fontSet="material-symbols-outlined">edit</mat-icon>
+                  </button>
+
+                  <button
+                    mat-icon-button
+                    type="button"
+                    matTooltip="Remove equipment"
+                    aria-label="Remove equipment"
+                    (click)="deleteEquipment(item)"
+                  >
+                    <mat-icon fontSet="material-symbols-outlined">delete</mat-icon>
+                  </button>
+                </div>
               </div>
-            </div>
+            }
           } @empty {
             <p class="empty-hint">No equipment matches this filter yet. Add machines above.</p>
           }
@@ -301,4 +427,24 @@
       <button mat-flat-button type="submit" [disabled]="!newGymName().trim()">Create gym</button>
     </div>
   </form>
+</dialog>
+
+<!-- Native <dialog> confirmation for soft-deleting (archiving) a gym -->
+<dialog
+  #archiveGymDialog
+  class="gym-dialog"
+  closedby="any"
+  aria-labelledby="archive-gym-title"
+>
+  <h1 id="archive-gym-title">Archive {{ selectedGym()?.name }}?</h1>
+  <p class="dialog-body">
+    This gym will be hidden from your active gym list and auto-detection, while all past
+    workout sessions logged here remain intact.
+  </p>
+  <div class="dialog-actions">
+    <button mat-button type="button" autofocus (click)="closeArchiveGymModal()">Cancel</button>
+    <button mat-flat-button type="button" class="danger-action" (click)="confirmArchiveGym()">
+      Archive gym
+    </button>
+  </div>
 </dialog>

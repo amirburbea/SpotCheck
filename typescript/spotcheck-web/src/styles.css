@@ -11,14 +11,12 @@
   --text-dark: #f2f6f4;
   --muted-light: #526158;
   --muted-dark: #93a39a;
-  --accent-light: #008a47;
-  --accent-dark: #00e676;
-  --accent-contrast-light: #ffffff;
-  --accent-contrast-dark: #04150c;
-  --warn-light: #b26a00;
-  --warn-dark: #ffd54f;
-  --danger-light: #c62828;
-  --danger-dark: #ff8a80;
+  --accent: var(--mat-sys-primary);
+  --accent-contrast: var(--mat-sys-on-primary);
+  --warn-light: #a66a14;
+  --warn-dark: #d9b26f;
+  --danger-light: #b83232;
+  --danger-dark: #e07a73;
 
   --bg: var(--bg-light);
   --surface: var(--surface-light);
@@ -26,8 +24,6 @@
   --border: var(--border-light);
   --text: var(--text-light);
   --muted: var(--muted-light);
-  --accent: var(--accent-light);
-  --accent-contrast: var(--accent-contrast-light);
   --warn: var(--warn-light);
   --danger: var(--danger-light);
 
@@ -38,8 +34,6 @@
     --border: var(--border-dark);
     --text: var(--text-dark);
     --muted: var(--muted-dark);
-    --accent: var(--accent-dark);
-    --accent-contrast: var(--accent-contrast-dark);
     --warn: var(--warn-dark);
     --danger: var(--danger-dark);
   }
@@ -51,8 +45,6 @@
     --border: light-dark(var(--border-light), var(--border-dark));
     --text: light-dark(var(--text-light), var(--text-dark));
     --muted: light-dark(var(--muted-light), var(--muted-dark));
-    --accent: light-dark(var(--accent-light), var(--accent-dark));
-    --accent-contrast: light-dark(var(--accent-contrast-light), var(--accent-contrast-dark));
     --warn: light-dark(var(--warn-light), var(--warn-dark));
     --danger: light-dark(var(--danger-light), var(--danger-dark));
   }
@@ -60,7 +52,7 @@
   color-scheme: light dark;
   accent-color: var(--accent);
   scrollbar-color: var(--muted) var(--surface);
-  font-family: 'Google Sans Text', 'Google Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Google Sans Flex', 'Google Sans Text', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
 @supports not (scrollbar-color: auto) {
@@ -86,11 +78,15 @@ body {
 }
 
 h1,
-h2,
-h3 {
-  font-family: 'Google Sans Display', 'Google Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+h2 {
+  font-family: 'Montserrat', 'Google Sans Flex', system-ui, -apple-system, sans-serif;
   margin: 0;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
+}
+
+h3 {
+  font-family: 'Google Sans Flex', 'Google Sans Text', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  margin: 0;
 }
 
 /* Native <dialog> modal scroll containment */
@@ -126,4 +122,19 @@ select:user-valid {
 
 :is(input, select, textarea):user-invalid + .error-msg {
   display: block;
+}
+
+/* Single-line character ellipsis for Angular Material select & option labels */
+.mat-mdc-option .mdc-list-item__primary-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+  max-width: 100%;
+}
+
+.mat-mdc-select-value-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

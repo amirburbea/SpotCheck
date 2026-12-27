@@ -146,6 +146,22 @@ public static class GymEndpoints
             return updated ? Results.NoContent() : Results.NotFound();
         });
 
+        group.MapDelete("/{gymId:guid}", async (
+            Guid gymId,
+            HttpContext ctx,
+            IRequestAccountResolver auth,
+            IGymRepository gyms,
+            CancellationToken ct) =>
+        {
+            if (await auth.ResolveAsync(ctx, ct) is null)
+            {
+                return Results.Unauthorized();
+            }
+
+            bool archived = await gyms.ArchiveGymAsync(gymId, ct);
+            return archived ? Results.NoContent() : Results.NotFound();
+        });
+
         group.MapGet("/{gymId:guid}/equipment", async (
             Guid gymId,
             HttpContext ctx,
@@ -182,6 +198,27 @@ public static class GymEndpoints
             return Results.Created($"/api/gyms/{gymId}/equipment/{item.EquipmentId}", item);
         });
 
+        group.MapPut("/{gymId:guid}/equipment/{equipmentId:guid}", async (
+            Guid equipmentId,
+            AddEquipmentBody body,
+            HttpContext ctx,
+            IRequestAccountResolver auth,
+            IAccountRepository accounts,
+            IGymRepository gyms,
+            CancellationToken ct) =>
+        {
+            AuthenticatedCaller? caller = await auth.ResolveAsync(ctx, ct);
+            if (caller is null)
+            {
+                return Results.Unauthorized();
+            }
+
+            await accounts.EnsureAccountAsync(caller.AccountId, caller.Subject, caller.DisplayName, ct);
+            GymEquipmentRecord? updated = await gyms.UpdateEquipmentAsync(
+                equipmentId, body.EquipmentType, body.Label, body.Quantity, caller.AccountId, body.Notes, ct);
+            return updated is null ? Results.NotFound() : Results.Ok(updated);
+        });
+
         group.MapPatch("/{gymId:guid}/equipment/{equipmentId:guid}/status", async (
             Guid equipmentId,
             UpdateEquipmentStatusBody body,
@@ -198,6 +235,22 @@ public static class GymEndpoints
 
             bool updated = await gyms.UpdateEquipmentStatusAsync(equipmentId, body.Status, caller.AccountId, body.Notes, ct);
             return updated ? Results.NoContent() : Results.NotFound();
+        });
+
+        group.MapDelete("/{gymId:guid}/equipment/{equipmentId:guid}", async (
+            Guid equipmentId,
+            HttpContext ctx,
+            IRequestAccountResolver auth,
+            IGymRepository gyms,
+            CancellationToken ct) =>
+        {
+            if (await auth.ResolveAsync(ctx, ct) is null)
+            {
+                return Results.Unauthorized();
+            }
+
+            bool deleted = await gyms.DeleteEquipmentAsync(equipmentId, ct);
+            return deleted ? Results.NoContent() : Results.NotFound();
         });
 
         return app;

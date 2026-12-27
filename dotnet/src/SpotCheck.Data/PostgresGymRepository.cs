@@ -12,7 +12,8 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
         await using NpgsqlCommand cmd = new("""
             SELECT gym_id, created_by_account_id, name, visibility, wifi_ssid, latitude, longitude, geofence_radius_m, notes
             FROM gym
-            WHERE visibility = 'hub' OR created_by_account_id = $1
+            WHERE archived_at IS NULL
+              AND (visibility = 'hub' OR created_by_account_id = $1)
             ORDER BY name;
             """, conn);
         cmd.Parameters.AddWithValue(accountId);
@@ -80,6 +81,18 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
         cmd.Parameters.AddWithValue(longitude);
         cmd.Parameters.AddWithValue((object?)geofenceRadiusMeters ?? DBNull.Value);
 
+        return await cmd.ExecuteNonQueryAsync(ct) > 0;
+    }
+
+    public async Task<bool> ArchiveGymAsync(Guid gymId, CancellationToken ct = default)
+    {
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+        await using NpgsqlCommand cmd = new("""
+            UPDATE gym
+            SET archived_at = now()
+            WHERE gym_id = $1 AND archived_at IS NULL;
+            """, conn);
+        cmd.Parameters.AddWithValue(gymId);
         return await cmd.ExecuteNonQueryAsync(ct) > 0;
     }
 
@@ -189,6 +202,55 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
         return ReadEquipment(reader);
     }
 
+    public async Task<GymEquipmentRecord?> UpdateEquipmentAsync(
+        Guid equipmentId,
+        string equipmentType,
+        string label,
+        int quantity,
+        Guid updatedByAccountId,
+        string? notes,
+        CancellationToken ct = default)
+    {
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+
+        await using (NpgsqlCommand ensureType = new("""
+            INSERT INTO equipment_type (equipment_type, display_name, category)
+            VALUES ($1, $1, 'general')
+            ON CONFLICT (equipment_type) DO NOTHING;
+            """, conn))
+        {
+            ensureType.Parameters.AddWithValue(equipmentType);
+            await ensureType.ExecuteNonQueryAsync(ct);
+        }
+
+        await using NpgsqlCommand cmd = new("""
+            UPDATE gym_equipment
+            SET equipment_type = $2,
+                label = $3,
+                quantity = $4,
+                updated_by_account_id = $5,
+                notes = $6,
+                updated_at = now()
+            WHERE equipment_id = $1
+            RETURNING equipment_id, gym_id, equipment_type, label, quantity, status, notes, updated_by_account_id;
+            """, conn);
+
+        cmd.Parameters.AddWithValue(equipmentId);
+        cmd.Parameters.AddWithValue(equipmentType);
+        cmd.Parameters.AddWithValue(label);
+        cmd.Parameters.AddWithValue(quantity);
+        cmd.Parameters.AddWithValue(updatedByAccountId);
+        cmd.Parameters.AddWithValue((object?)notes ?? DBNull.Value);
+
+        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct))
+        {
+            return null;
+        }
+
+        return ReadEquipment(reader);
+    }
+
     public async Task<bool> UpdateEquipmentStatusAsync(
         Guid equipmentId,
         string status,
@@ -211,6 +273,14 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
         cmd.Parameters.AddWithValue(updatedByAccountId);
         cmd.Parameters.AddWithValue((object?)notes ?? DBNull.Value);
 
+        return await cmd.ExecuteNonQueryAsync(ct) > 0;
+    }
+
+    public async Task<bool> DeleteEquipmentAsync(Guid equipmentId, CancellationToken ct = default)
+    {
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+        await using NpgsqlCommand cmd = new("DELETE FROM gym_equipment WHERE equipment_id = $1;", conn);
+        cmd.Parameters.AddWithValue(equipmentId);
         return await cmd.ExecuteNonQueryAsync(ct) > 0;
     }
 

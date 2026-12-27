@@ -29,10 +29,11 @@ import app.spotcheck.AppMode
 fun ModePickerScreen(
     onSelectMode: (AppMode) -> Unit,
 ) {
+    val c = SpotCheckPalette.colors
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(c.background)
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(24.dp),
@@ -41,14 +42,14 @@ fun ModePickerScreen(
     ) {
         Text(
             text = "SpotCheck",
-            color = Color.White,
+            color = c.accent,
             fontFamily = GoogleSansDisplay,
             fontSize = 32.sp,
             fontWeight = FontWeight.SemiBold,
         )
         Text(
             text = "Choose how this phone will be used. You can switch anytime from the menu.",
-            color = Color(0xFF9E9E9E),
+            color = c.muted,
             fontFamily = GoogleSansText,
             fontSize = 14.sp,
             modifier = Modifier.padding(top = 8.dp, bottom = 28.dp),
@@ -57,7 +58,7 @@ fun ModePickerScreen(
         ModeCard(
             title = "Spotter Mode",
             subtitle = "Primary phone · Wireframe HUD, Rear Display Mode, Brain connection, headphone cues, and BTLE hub.",
-            accent = Color(0xFF00E676),
+            accent = c.accent,
             onClick = { onSelectMode(AppMode.SPOTTER) },
         )
 
@@ -66,7 +67,7 @@ fun ModePickerScreen(
         ModeCard(
             title = "Companion Mode",
             subtitle = "Extra camera · Silent OLED-black BTLE sensor for a second angle. No sign-in or Wi-Fi required.",
-            accent = Color(0xFF00E5FF),
+            accent = c.accent,
             onClick = { onSelectMode(AppMode.COMPANION) },
         )
     }
@@ -79,13 +80,14 @@ private fun ModeCard(
     accent: Color,
     onClick: () -> Unit,
 ) {
+    val c = SpotCheckPalette.colors
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF121614)),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
+        colors = CardDefaults.cardColors(containerColor = c.surface),
+        border = BorderStroke(1.dp, c.border),
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
             Text(
@@ -97,7 +99,7 @@ private fun ModeCard(
             )
             Text(
                 text = subtitle,
-                color = Color(0xFFBDBDBD),
+                color = c.muted,
                 fontFamily = GoogleSansText,
                 fontSize = 14.sp,
                 modifier = Modifier.padding(top = 6.dp),
