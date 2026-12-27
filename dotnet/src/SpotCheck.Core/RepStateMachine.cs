@@ -36,10 +36,22 @@ public sealed record RepStepResult(
 /// </summary>
 public sealed class RepStateMachine(ExerciseDefinition exercise)
 {
+    /// <summary>Oldest a camera's view may be, relative to the rep-counting camera, and still judge form.</summary>
+    private const int MaxViewAgeMs = 500;
+
+    private sealed class AngleView
+    {
+        public required IReadOnlyDictionary<string, float> Metrics { get; set; }
+        public int TsDeltaMs { get; set; }
+        public float MinDriver { get; set; }
+        public float MaxDriver { get; set; }
+    }
+
     private readonly ExerciseDefinition _exercise = exercise ?? throw new ArgumentNullException(nameof(exercise));
     private readonly RepCycleDefinition _cycle = exercise.RepCycle ?? throw new ArgumentException($"Exercise '{exercise.Id}' has no repCycle.", nameof(exercise));
     private readonly Dictionary<string, int> _lastCueMs = [with(StringComparer.OrdinalIgnoreCase)];
     private readonly List<string> _currentRepFlags = [];
+    private readonly Dictionary<CameraAngle, AngleView> _views = [];
 
     private RepPhase _phase = RepPhase.Top;
     private int _debounceCount;
@@ -52,6 +64,29 @@ public sealed class RepStateMachine(ExerciseDefinition exercise)
 
     public RepPhase Phase => this._phase;
     public int CompletedReps => this._repCount;
+
+    /// <summary>
+    /// Records what a camera at a known angle sees, so rules preferring that angle can use it
+    /// even while a different camera is counting reps.
+    /// </summary>
+    public void ObserveView(int tsDeltaMs, IReadOnlyDictionary<string, float> metrics, CameraAngle angle)
+    {
+        if (angle == CameraAngle.Any || !metrics.TryGetValue(this._cycle.Driver, out float driverValue))
+        {
+            return;
+        }
+
+        if (!this._views.TryGetValue(angle, out AngleView? view))
+        {
+            view = new AngleView { Metrics = metrics, MinDriver = driverValue, MaxDriver = driverValue };
+            this._views[angle] = view;
+        }
+
+        view.Metrics = metrics;
+        view.TsDeltaMs = tsDeltaMs;
+        view.MinDriver = MathF.Min(view.MinDriver, driverValue);
+        view.MaxDriver = MathF.Max(view.MaxDriver, driverValue);
+    }
 
     public RepStepResult Update(
         int tsDeltaMs,
@@ -87,6 +122,7 @@ public sealed class RepStateMachine(ExerciseDefinition exercise)
                     this._maxAngle = driverValue;
                     this._bottomEvaluated = false;
                     this._currentRepFlags.Clear();
+                    this.ResetViewExtremes();
                 }
                 break;
 
@@ -155,6 +191,52 @@ public sealed class RepStateMachine(ExerciseDefinition exercise)
         return new RepStepResult(this._phase, this._repCount, completedRep, cues);
     }
 
+    private void ResetViewExtremes()
+    {
+        foreach (AngleView view in this._views.Values)
+        {
+            float current = view.Metrics[this._cycle.Driver];
+            view.MinDriver = current;
+            view.MaxDriver = current;
+        }
+    }
+
+    /// <summary>
+    /// Picks the metrics a rule should judge: the active camera when its angle suits the rule,
+    /// otherwise a recent view from a camera that has the preferred angle.
+    /// </summary>
+    private IReadOnlyDictionary<string, float>? SelectMetrics(
+        FormRuleDefinition rule,
+        int tsDeltaMs,
+        IReadOnlyDictionary<string, float> activeMetrics,
+        CameraAngle activeAngleHint)
+    {
+        if (rule.PreferredAngle == CameraAngle.Any ||
+            activeAngleHint == CameraAngle.Any ||
+            rule.PreferredAngle == activeAngleHint)
+        {
+            return activeMetrics;
+        }
+
+        if (!this._views.TryGetValue(rule.PreferredAngle, out AngleView? view) ||
+            Math.Abs((long)tsDeltaMs - view.TsDeltaMs) > MaxViewAgeMs)
+        {
+            return null;
+        }
+
+        if (rule.Phase != RulePhase.Bottom)
+        {
+            return view.Metrics;
+        }
+
+        return new Dictionary<string, float>(view.Metrics, StringComparer.OrdinalIgnoreCase)
+        {
+            [this._cycle.Driver] = this._cycle.Direction == RepDirection.DescendingThenAscending
+                ? view.MinDriver
+                : view.MaxDriver,
+        };
+    }
+
     private bool AdvanceDebounce(bool condition)
     {
         if (condition)
@@ -186,16 +268,13 @@ public sealed class RepStateMachine(ExerciseDefinition exercise)
                 continue;
             }
 
-            bool angleMatches =
-                rule.PreferredAngle == CameraAngle.Any ||
-                activeAngleHint == CameraAngle.Any ||
-                rule.PreferredAngle == activeAngleHint;
-            if (!angleMatches)
+            IReadOnlyDictionary<string, float>? ruleMetrics = this.SelectMetrics(rule, tsDeltaMs, metrics, activeAngleHint);
+            if (ruleMetrics is null)
             {
                 continue;
             }
 
-            if (!metrics.TryGetValue(rule.Metric, out float value))
+            if (!ruleMetrics.TryGetValue(rule.Metric, out float value))
             {
                 continue;
             }

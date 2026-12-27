@@ -9,6 +9,7 @@ import app.spotcheck.protocol.v1.CameraAngleHint
 import app.spotcheck.protocol.v1.ClockSyncPong
 import app.spotcheck.protocol.v1.CoachCue
 import app.spotcheck.protocol.v1.RegisterSessionResponse
+import app.spotcheck.protocol.v1.SaveStatus
 import app.spotcheck.protocol.v1.SensorControl
 import app.spotcheck.protocol.v1.cameraInfo
 import app.spotcheck.protocol.v1.clockSyncPing
@@ -41,13 +42,20 @@ data class CameraRegistration(
     val angleHint: CameraAngleHint,
 )
 
+/** Tells the Brain the workout has no time limit; leaving the field out would mean 60 minutes. */
+private const val OPEN_ENDED_DURATION_MIN = 0
+
+/** A null `targetDurationMin` means an open-ended workout. */
 interface BrainClient {
     val connectionState: StateFlow<ConnectionState>
     val coachCues: SharedFlow<CoachCue>
     val sensorControls: SharedFlow<SensorControl>
 
+    /** Null until the Brain reports on the set that just ended. */
+    val saveStatus: StateFlow<SaveStatus?>
+
     fun connect(wsUrl: String, deviceId: String, targetDurationMin: Int? = 60)
-    fun registerCameras(cameras: List<CameraRegistration>, targetDurationMin: Int? = null)
+    fun registerCameras(cameras: List<CameraRegistration>, targetDurationMin: Int?)
     fun disconnect()
     fun sendPoseFrame(frame: PoseFrame)
     fun startSet(exerciseId: String, weightKg: Double, targetReps: Int)
@@ -73,6 +81,9 @@ class OkHttpBrainClient(
 
     private val _sensorControls = MutableSharedFlow<SensorControl>(extraBufferCapacity = 16)
     override val sensorControls: SharedFlow<SensorControl> = _sensorControls
+
+    private val _saveStatus = MutableStateFlow<SaveStatus?>(null)
+    override val saveStatus: StateFlow<SaveStatus?> = _saveStatus
 
     private val corrSeq = AtomicLong(1)
     private val reusablePoseBuffer = ByteArray(PoseFrame.FRAME_SIZE_WITH_WORLD)
@@ -100,9 +111,7 @@ class OkHttpBrainClient(
                     _connectionState.value = ConnectionState.CONNECTED
                     val reg = registerSessionRequest {
                         correlationId = corrSeq.getAndIncrement()
-                        if (targetDurationMin != null) {
-                            this.targetDurationMin = targetDurationMin
-                        }
+                        this.targetDurationMin = targetDurationMin ?: OPEN_ENDED_DURATION_MIN
                         cameras += cameraInfo {
                             cameraSlot = 0
                             this.deviceId = deviceId
@@ -143,6 +152,9 @@ class OkHttpBrainClient(
                         MessageType.SENSOR_CONTROL -> {
                             runCatching { SensorControl.parseFrom(body) }.getOrNull()?.let { _sensorControls.tryEmit(it) }
                         }
+                        MessageType.SAVE_STATUS -> {
+                            runCatching { SaveStatus.parseFrom(body) }.getOrNull()?.let { _saveStatus.value = it }
+                        }
                         else -> Unit
                     }
                 }
@@ -162,9 +174,7 @@ class OkHttpBrainClient(
         val ws = webSocket ?: return
         val reg = registerSessionRequest {
             correlationId = corrSeq.getAndIncrement()
-            if (targetDurationMin != null) {
-                this.targetDurationMin = targetDurationMin
-            }
+            this.targetDurationMin = targetDurationMin ?: OPEN_ENDED_DURATION_MIN
             for (cam in cameras) {
                 this.cameras += cameraInfo {
                     cameraSlot = cam.cameraSlot
@@ -203,6 +213,7 @@ class OkHttpBrainClient(
     }
 
     override fun endSet(rpe: Double?) {
+        _saveStatus.value = null
         val req = endSetRequest {
             correlationId = corrSeq.getAndIncrement()
             if (rpe != null) this.rpe = rpe

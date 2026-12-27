@@ -25,6 +25,8 @@ public sealed class CameraFusion(
 
     public byte? ActiveCameraSlot => this._activeSlot;
 
+    public bool IsUsable(float score) => score >= minUsableConfidence;
+
     public float ScoreFrame(PoseFrame frame, IReadOnlyList<int> requiredJointIndices)
     {
         if (!frame.Flags.HasFlag(PoseFrameFlags.TargetLocked) || frame.WorldLandmarks is null)

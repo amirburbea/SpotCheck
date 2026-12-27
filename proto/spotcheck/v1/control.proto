@@ -139,7 +139,7 @@ message StartSetResponse {
   repeated string required_joints = 3;
 }
 
-// --- Server -> Client Pushed Updates (MessageType 202-203) ---
+// --- Server -> Client Pushed Updates (MessageType 202-205) ---
 
 message CoachCue {
   uint32 cue_id = 1;
@@ -157,4 +157,10 @@ message SensorControl {
   uint32 camera_slot = 1;
   SensorMode mode = 2;
   int32 target_fps = 3;
+}
+
+// Sent after each finished set, after registering, and whenever a retry succeeds or fails. Both zero means everything is saved.
+message SaveStatus {
+  int32 pending_sets = 1; // Held by the Brain and still being retried
+  int32 failed_sets = 2; // Refused by the database in this workout; will not be retried
 }

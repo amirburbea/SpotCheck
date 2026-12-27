@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.spotcheck.net.ConnectionState
+import app.spotcheck.protocol.v1.SaveStatus
 import app.spotcheck.protocol.ImageLandmark
 import app.spotcheck.protocol.PoseFrame
 import app.spotcheck.protocol.PoseFrameFlags
@@ -960,9 +961,29 @@ fun LiveSetScreen(
  * Screen 5 — CUJ 5: Between-Set Rest, Adaptive Timer & Coach Debrief.
  * Always displays a live rest timer (elapsed + countdown/overtime) and supports early starts.
  */
+/** Says whether the finished set is really stored, not just finished on the phone. */
+@Composable
+private fun SaveStatusLine(connectionState: ConnectionState, status: SaveStatus?) {
+    val failed = status?.failedSets ?: 0
+    val pending = status?.pendingSets ?: 0
+    val (text, color) = when {
+        failed > 0 -> "${countSets(failed)} couldn't be saved. Details are in the Brain's log." to DangerColor
+        connectionState != ConnectionState.CONNECTED && (status == null || pending > 0) ->
+            "Brain disconnected. Can't confirm this set was saved." to DangerColor
+        status == null -> "Saving…" to MutedText
+        pending > 0 -> "${countSets(pending)} not saved yet. The Brain is still trying." to WarnColor
+        else -> "Saved" to AccentGreen
+    }
+    Text(text = text, color = color, fontFamily = GoogleSansText, fontSize = 13.sp)
+}
+
+private fun countSets(count: Int): String = if (count == 1) "1 set" else "$count sets"
+
 @Composable
 fun RestAndCoachScreen(
     exercise: PlannedExercise,
+    connectionState: ConnectionState,
+    saveStatus: SaveStatus?,
     lastSet: CompletedSetSummary,
     hasMoreSets: Boolean,
     restElapsedSec: Int,
@@ -1087,6 +1108,7 @@ fun RestAndCoachScreen(
                     fontSize = 19.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
+                SaveStatusLine(connectionState, saveStatus)
                 Text(
                     text = lastSet.debriefText
                         ?: if (lastSet.formFlags.isEmpty()) {

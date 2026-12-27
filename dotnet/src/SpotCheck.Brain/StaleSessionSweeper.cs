@@ -11,7 +11,7 @@ public sealed class StaleSessionSweeper(
     ILogger<StaleSessionSweeper> logger) : BackgroundService
 {
     private static readonly TimeSpan SweepInterval = TimeSpan.FromMinutes(2);
-    private static readonly TimeSpan IdleThreshold = TimeSpan.FromMinutes(15);
+    public static readonly TimeSpan IdleThreshold = TimeSpan.FromMinutes(15);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

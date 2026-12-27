@@ -1,5 +1,7 @@
 # SpotCheck — System Design Document
 
+> **How to read this:** this document describes the design SpotCheck is building toward, so some of it is ahead of the code. [Section 17](#17-implementation-roadmap) lists what is built and what is designed but not built yet.
+
 ## 1. Overview & Goals
 
 **SpotCheck** is a privacy-first, multi-camera personal training AI designed for real-world shared gyms (e.g., apartment building gyms with unreliable WiFi or cellular-only access).
@@ -7,9 +9,9 @@
 ### Core Product Principles
 1. **Privacy by architecture:** No raw video is ever displayed, cached, recorded, or transmitted. Android camera pipelines bind `ImageAnalysis` only (never `Preview` or `VideoCapture`), rendering a **wireframe-only** skeleton on the primary phone and a **pure OLED-black telemetry screen** on companion sensors.
 2. **Real-time determinism + conversational AI:** All live form checks, rep counting, tempo, and camera handoffs run deterministically in C# (`< 5 ms`, zero hallucinations). The local LLM (`Qwen4-35B-A3B`) runs *only* on the warm path (between sets, debriefs, equipment substitutions, push-to-talk Q&A).
-3. **Optional `N`-camera sensor pool:** Works cleanly with **1 phone** (`SpotCheck.apk`) out of the box, and scales seamlessly to `1 + N` cameras when optional silent companion phones (`SpotCheckCompanion.apk`) connect over **BTLE**.
+3. **Optional `N`-camera sensor pool:** Works cleanly with **1 phone** (`SpotCheck.apk`) out of the box, and scales seamlessly to `1 + N` cameras when optional silent companion phones (the same `SpotCheck.apk` in Companion Mode) connect over **BTLE**.
 4. **Multi-user & multi-gym:** Supports multiple concurrent lifters on one Brain and multiple gyms with per-gym equipment inventory, out-of-order tracking, session-only busy skips, and automatic WiFi/GPS gym selection.
-5. **Clean standalone codebase:** Zero external trading/legacy dependencies; segregated by language (`dotnet/`, `kotlin/`, `proto/`, `db/`, `exercises/`, `deploy/`, future `typescript/`), with **LF line endings** across all text/code files.
+5. **Clean standalone codebase:** Zero external trading/legacy dependencies; segregated by language (`dotnet/`, `kotlin/`, `proto/`, `db/`, `exercises/`, `deploy/`, `typescript/`), with **LF line endings** across all text/code files.
 
 ---
 
@@ -40,7 +42,7 @@ flowchart LR
     Brain -- "CoachCue + Opus 24-32 kbps + SensorControl" --> Main
     Brain <--> LLM["llama-server (Qwen4-35B-A3B)<br/>8GB VRAM + 32GB RAM + SN750"]
     Brain <--> Speech["CPU faster-whisper + Piper TTS"]
-    Web["Responsive Web UI (TypeScript, future)<br/>Dashboards · Gymnasium Editor · Programs"] <--> Brain
+    Web["Responsive Web UI (Angular 22)<br/>Gym Builder · Profile · Hub Admin · future Dashboards"] <--> Brain
 ```
 
 ---
@@ -61,7 +63,7 @@ flowchart LR
   * **Design System (Shared Web & Android):** Unified Google/Cobalt Blue (`#1A73E8` Light / `#2563EB` buttons & `#60A5FA` accents Dark) over neutral cool slate (`#0A0D10` / `#12171D`), **Montserrat** display headings/branding + **Google Sans** body text, Light/System/Dark theme support (while keeping Alignment, Live Set, and Companion screens true `#000000` OLED black), and the SpotCheck barbell+pose-node adaptive icon.
 * **Responsive Web UI (`typescript/spotcheck-web/` — Angular 22 Zoneless + Angular Material 22 M3):**
   * Compact M3 density (`-2`), `color-scheme: light dark` with a Light/System/Dark `<mat-menu>` switcher, `matTooltip` + ellipsis on selects, and native `<dialog>` modals.
-  * **Gym Builder (implemented):** Create/archive (soft-delete) shared `'hub'` or `'private'` gyms, configure Wi-Fi SSID and browser GPS pinning, alpha-sorted gyms/equipment/catalog, inline equipment edit/delete, default `lb`/`kg` unit hints, and 1-click Available/Out of Order toggles (with local preview fallback when Brain is offline).
+  * **Gym Builder (implemented):** Create/archive (soft-delete) shared `'hub'` or `'private'` gyms, configure Wi-Fi SSID and browser GPS pinning, alpha-sorted gyms/equipment/catalog, inline equipment edit/delete, default `lb`/`kg` unit hints, and 1-click Available/Out of Order toggles (if the Brain can't be reached when the page loads, it shows local preview data and edits made there are not saved).
   * **Upcoming:** Long-term progress dashboards & charts over PostgreSQL 18 temporal history and training block planner.
 * **No .NET MAUI:** Core mobile requirements are deeply Android-native (CameraX, MediaPipe, Rear Display Mode, BLE GATT, Audio Focus). Future iOS support remains clean because the wire contract (`.proto` + 310-byte `PoseFrame` + shared binary golden fixture) and entire Brain are platform-neutral.
 
@@ -90,13 +92,13 @@ Full wire specification lives in [`PROTOCOL.md`](PROTOCOL.md).
 
 ## 6. Authentication & Multi-User Isolation
 
-* **Production Auth:** Provider-neutral OIDC/JWT validation configured via `authentication.providers` JSON (compatible with OCI IAM Free Tier, Keycloak, Google, Okta). Validated JWT `sub` maps to `account.account_id`.
+* **Production Auth:** Provider-neutral OIDC/JWT validation configured via `authentication.providers` JSON (compatible with OCI IAM Free Tier, Keycloak, Google, Okta). A hash of the validated token's issuer and `sub` gives a stable `account.account_id`.
   * **Biometric-protected rotating refresh token (Android):** After initial OIDC PKCE sign-in (`net.openid:appauth` Custom Tabs), offer to store the `refresh_token` in `BiometricTokenVault` using **RSA-2048 OAEP + AES-256-GCM envelope encryption** backed by Android Keystore (`setUserAuthenticationRequired(true)`, 15 s TEE auth window, `BIOMETRIC_STRONG | DEVICE_CREDENTIAL`). First Save prompts `BiometricPrompt` for explicit user confirmation; cold-start Unlock enforces hardware TEE decryption; and every single-use rotated refresh token returned by OCI IAM (on cold-start unlock and 50-minute mid-workout background refreshes) is silently re-sealed with the Keystore RSA public key so tokens are never consumed stale. Explicit **Sign out** clears the vault and passes `prompt=login` on the next sign-in so users can switch accounts cleanly.
   * Proactive token refresh before 60-minute `exp`; fingerprint-driven reconnects deferred until between sets (`IDLE`).
   * Companion phones never need OIDC—they pair directly with the primary phone over BTLE.
 * **Authorization (RBAC & Invite-Only Enrollment):**
   * **Roles (`account.role`):** `owner` (admin++, protected so no rogue admin can downgrade an owner), `admin` (can mint expiring single-use invite codes and promote/demote `user` ↔ `admin`), and `user` (standard lifter). Schema migration: [`db/003_account_roles_and_invites.sql`](db/003_account_roles_and_invites.sql).
-  * **First-User Bootstrap & Invite Codes (`hub_invite`):** The very first user on an empty `account` table atomically bootstraps as `owner`. Every subsequent unenrolled OIDC user receives `403 ACCESS_DENIED` until they redeem a valid, unexpired single-use invite code (`POST /api/hub/invites/redeem` via `/enroll`), which enrolls them as `user`. Optional `Authentication:AllowedEmails` / `AllowedSubjects` provides an additional static allowlist if desired.
+  * **First-User Bootstrap & Invite Codes (`hub_invite`):** The very first user on an empty `account` table atomically bootstraps as `owner`. Every subsequent unenrolled OIDC user receives `403 ACCESS_DENIED` until they redeem a valid, unexpired single-use invite code (`POST /api/hub/invites/redeem` via `/enroll`), which enrolls them as `user`. Optional `Authentication:AllowedEmails` / `AllowedSubjects` optionally restricts sign-in to listed users; they still need an invite to enroll.
   * **Per-Resource Ownership:** All workouts and profiles are scoped strictly to `caller.AccountId`. Private gyms (`visibility = 'private'`) enforce `created_by_account_id = caller` on every read, GPS pin, and equipment CRUD query in SQL; shared `'hub'` gyms allow any enrolled member to manage equipment/status while restricting **Archive** to the creator.
 * **Concurrency:** `SessionHub` isolates every active lifter in an independent `ManagedUserSession` (`WorkoutSessionContext` + `CameraFusion` + `RepStateMachine`). Shared `llama-server` calls serialize cleanly through an async queue.
 
@@ -104,12 +106,14 @@ Full wire specification lives in [`PROTOCOL.md`](PROTOCOL.md).
 
 ## 7. Computer Vision, Multi-Person Locking & Camera Fusion
 
-* **On-Device Pose (Android `:core-pose`):**
-  * MediaPipe Pose Landmarker (`Full` on Pixel 10 Pro Fold, `Lite` @ `640×480` / 15–20 fps on Pixel 5) with `numPoses = 2..3`.
-  * **Passerby rejection:** Lock onto the lifter at set start; track across frames via torso bounding-box proximity + lightweight OpenCV HSV torso clothing histogram for rapid re-identification after brief occlusions.
+* **On-Device Pose (Android `:app`):**
+  * MediaPipe Pose Landmarker (`Full` on Pixel 10 Pro Fold, `Lite` / 15–20 fps on Pixel 5), both analyzing at about `480×360` with `numPoses = 2`.
+  * **Passerby rejection:** Lock onto the most central person when the camera starts; track across frames by torso-center proximity. *(Planned: a lightweight OpenCV HSV clothing histogram to re-identify the lifter after brief occlusions.)*
 * **Server-Side `N`-Camera Fusion (`CameraFusion.cs`):**
   * Scores each camera per frame using required-joint visibility, on-device `targetScore`, edge-of-frame penalties, `EDGE_CLIPPED`, and `MULTI_PERSON` flags.
   * **Hysteresis** (e.g., 5 consecutive frames above margin) prevents flickering at frame borders; **immediate failover** switches to a backup camera the instant the active camera drops below usable confidence.
+  * **Silent cameras:** a camera that sends no frames for 1 second (Bluetooth drop, dead battery) is ignored until it returns, so a remaining usable camera takes over rep counting mid-set. Frames during that first second are not counted.
+  * **Per-rule camera choice:** the active camera counts reps, but each form rule judges the camera matching its `preferredAngle` (e.g., depth from the side) when that view is usable and under 500 ms old.
 
 ---
 
@@ -117,9 +121,9 @@ Full wire specification lives in [`PROTOCOL.md`](PROTOCOL.md).
 
 Routing `SpotCheck Companion` phones through the primary `SpotCheck` phone over local BTLE simplifies multi-camera timing so the Brain only ever sees **one unified monotonic session clock**:
 
-* **Capture-time monotonic stamping:** Every phone stamps `PoseFrame`s using `SystemClock.elapsedRealtime()` at **CameraX image capture time** (never wall-clock `currentTimeMillis()`, and never post-inference—canceling out the ~20–25 ms inference-time gap between Pixel 5 and Pixel 10 Pro Fold).
-* **Hop 1 — Companion ↔ Primary (BTLE) + Liveness Watchdog:** On BLE connect, Primary runs 5 quick `BleClockPing`/`BleClockPong` exchanges and selects the **minimum-RTT** sample to compute `bleOffsetMs`, then sends a **10-second heartbeat ping** on `CLOCK_SYNC_RW` (providing continuous drift correction + liveness with zero extra packet types). Both sides enforce a **25-second silence timeout**: Primary drops unresponsive companions from `connectedPeers`, and Companion passively resets to `IDLE · 0 fps` + `Ready to pair` if the hub crashes or goes out of range. Primary rewrites each incoming Companion `PoseFrame.tsDeltaMs` into Primary's session-relative timeline before forwarding to the Brain, aligning all `N` cameras within **~5–15 ms**.
-* **Hop 2 — Primary ↔ Brain (`wss://`):** Uses `ClockSyncPing (3)` / `ClockSyncPong (105)` (best-of-3 minimum RTT) on connect and reconnect to anchor `session_start_epoch_ms + tsDeltaMs` onto PostgreSQL 18 `tstzrange` columns.
+* **Capture-time monotonic stamping:** Every phone stamps `PoseFrame`s using `SystemClock.elapsedRealtime()` when **CameraX delivers the image, before inference** (never wall-clock `currentTimeMillis()`, and never post-inference—canceling out the ~20–25 ms inference-time gap between Pixel 5 and Pixel 10 Pro Fold).
+* **Hop 1 — Companion ↔ Primary (BTLE) + Liveness Watchdog:** On BLE connect, Primary runs 5 quick `BleClockPing`/`BleClockPong` exchanges and selects the **minimum-RTT** sample to compute `bleOffsetMs`, then sends a **10-second heartbeat ping** on `CLOCK_SYNC_RW` (providing continuous drift correction + liveness with zero extra packet types). Both sides enforce a **25-second silence timeout**: Primary drops unresponsive companions from `connectedPeers`, and Companion passively resets to `IDLE · 0 fps` + `Ready to pair` if the hub crashes or goes out of range. Primary rewrites each incoming Companion `PoseFrame.tsDeltaMs` onto its own `elapsedRealtime()` clock (target alignment across all `N` cameras: **~5–15 ms**).
+* **Hop 2 — Primary ↔ Brain (`wss://`):** Uses `ClockSyncPing (3)` / `ClockSyncPong (105)` (best-of-3 minimum RTT) on every connect to estimate the Brain's clock. Before sending, Primary converts every frame, its own and its companions', to milliseconds since the Brain's `session_start_epoch_ms`. Set and workout times use the same estimate, so sets and reps share one timeline when stored as PostgreSQL 18 `tstzrange` columns.
 
 ---
 
@@ -130,7 +134,7 @@ Moving between machines (5–8× per workout) must take **~5 seconds** without e
 * **Dual wireframe view on `SpotCheck` (Pixel 10 Pro Fold):** Switching exercises or tapping **Align** renders side-by-side wireframe safe-zone boxes (`Cam 0 Main`, `Cam 1 Companion`, …) on the outer OLED screen using live local + BTLE `PoseFrame`s.
 * **Directional & audio-guided cues:** Comparing the lifter's wireframe bounding box against the exercise's `requiredJoints` shows clear arrows (*"Tilt up"*, *"Step back — ankles clipped"*) and optional hands-free headphone cues (*"Companion: tilt down… locked"*) while adjusting the Pixel 5 tripod. The Pixel 5's own `#000000` OLED screen shows only dim status text (`TILT DOWN` → `READY ✓`).
 * **Tripod level check:** Reads each phone's gravity/accelerometer sensor during Alignment Mode (Companion sends a tiny 2-byte `roll/pitch` BLE status packet only while aligning) to warn if a tripod is tilted >10°.
-* **Auto `front` vs. `side` detection:** During the 1-second alignment lock, compares 2D shoulder span (`|leftShoulder.x - rightShoulder.x|`) to torso height in `imageLm` to auto-tag each camera as `front` or `side` without manual tapping.
+* **Auto `front` vs. `side` detection:** During the 1-second alignment lock, compares 2D shoulder span (`|leftShoulder.x - rightShoulder.x|`) to torso height in `imageLm` to auto-tag each camera as `front` or `side` without manual tapping. *(Today the estimate is only shown on screen: the phone always registers Primary as `front` and companions as side views, so place the phones that way.)*
 
 ---
 
@@ -159,14 +163,14 @@ SpotCheck uses **deterministic baselines + Qwen4 adaptation** so pacing feels li
 * **Rest baselines (between sets):** C# seeds target rest from `(goal_profile, movementPattern, last_set_rpe)`—e.g., 2.5–4 min for heavy strength compounds, 1.5–2.5 min for hypertrophy compounds, 60–90 s for accessories, 30–60 s for circuits/conditioning.
 * **Starting early (e.g., lifting after 60 s of a 2:00 rest):**
   * Immediately cancels the rest timer, wakes companion sensors (`SensorControl: ACTIVE`), and starts tracking—never blocks or lectures mid-setup.
-  * Logs `actual_rest_sec` (also directly derivable from Postgres 18 `exercise_set.set_period` gaps) alongside `recommended_rest_sec`.
+  * Logs `actualRestSec` in `metrics_summary` (also directly derivable from Postgres 18 `exercise_set.set_period` gaps) *(planned: alongside the recommended rest)*.
   * **Adaptive feedback:** If the early set stayed crisp and fast, Qwen4 shortens future rest targets for the session; if early fatigue or form breakdown showed up, Qwen4 gently suggests taking closer to the full rest next set.
 * **Resting longer (chatting, waiting for a rack, bathroom break):**
   * One soft chime/ducked cue at `0:00` (*"Ready when you are"*), optional single quiet reminder at `+60 s` (omitted when `verbosity == minimal`), then silence—never auto-starts a set. Companion phones stay asleep (`IDLE`).
-  * **Session time-budget adaptation:** Pre-workout screen shows a 1-tap duration chip bar pre-selected to the account default (`[30m] [45m] [60m ✓] [90m] [2h] [Open]`, sent via `RegisterSessionRequest.target_duration_min` — omitted/`Open` disables time pressure). Brain tracks `target_duration_min - elapsed_min`, and if long rests or busy machines put the workout behind schedule, Qwen4 proactively offers between sets to superset remaining lifts, trim an accessory set, or run over.
+  * **Session time-budget adaptation:** Pre-workout screen shows a 1-tap duration chip bar pre-selected to the account default (`[30m] [45m] [60m ✓] [90m] [2h] [Open]`, sent via `RegisterSessionRequest.target_duration_min` — `Open` is sent as `0`, which disables time pressure; an omitted value means 60 minutes). Brain tracks `target_duration_min - elapsed_min`, and if long rests or busy machines put the workout behind schedule, Qwen4 proactively offers between sets to superset remaining lifts, trim an accessory set, or run over.
 * **Slower sets & fatigue detection:**
   * `RepStateMachine` never cuts off slow heavy lifters pausing 3–5 s between reps (e.g., deadlift resets); a set ends only on explicit `EndSet` (BT remote / button) or ~15–20 s of full inactivity / leaving frame.
-  * Concentric slowdown across `exercise_rep.concentric_ms` automatically flags `high_fatigue` in `metrics_summary`, prompting Qwen4 to extend the next rest (+30–60 s) and hold weight steady.
+  * Concentric slowdown across `exercise_rep.concentric_ms` (last rep at least 1.6× slower than the first, in sets of 3+) automatically flags `highFatigue` in `metrics_summary`, prompting Qwen4 to extend the next rest (+30–60 s) and hold weight steady.
 
 ---
 
@@ -179,21 +183,28 @@ SpotCheck uses **deterministic baselines + Qwen4 adaptation** so pacing feels li
 
 ## 13. Database Schema (PostgreSQL 18 Temporal Model)
 
-Defined in [`db/001_initial_schema.sql`](db/001_initial_schema.sql). All table names are **singular** (`account`, `gym`, `account_gym`, `equipment_type`, `gym_equipment`, `training_block`, `workout_session`, `exercise_set`, `exercise_rep`) using `account_id` consistently.
+Defined in [`db/`](db/) (`001_initial_schema.sql` plus migrations `002` and `003`). All table names are **singular** (`account`, `hub_invite`, `gym`, `account_gym`, `equipment_type`, `gym_equipment`, `training_block`, `workout_session`, `exercise_set`, `exercise_rep`) using `account_id` consistently.
 
 * **Native PostgreSQL 18 Temporal Constraints (`btree_gist`):**
   * `training_block`: `PRIMARY KEY (account_id, block_period WITHOUT OVERLAPS)`
   * `workout_session`: `PRIMARY KEY (account_id, session_period WITHOUT OVERLAPS)`
   * `exercise_set`: `PRIMARY KEY (account_id, set_period WITHOUT OVERLAPS)` + `FOREIGN KEY (account_id, PERIOD set_period) REFERENCES workout_session`
   * `exercise_rep`: `PRIMARY KEY (account_id, rep_period WITHOUT OVERLAPS)` + `FOREIGN KEY (account_id, PERIOD rep_period) REFERENCES exercise_set`
-  * *(Note: PostgreSQL 18 does not support `ON DELETE CASCADE` on `PERIOD` foreign keys; cascading deletes are handled explicitly in C#.)*
-* **Crash Recovery:** Live set/rep state stays in C# memory and commits atomically per completed set. Open `workout_session` rows track `last_heartbeat_at` so a startup/idle sweeper closes abandoned sessions cleanly.
+  * *(Note: PostgreSQL 18 does not support `ON DELETE CASCADE` on `PERIOD` foreign keys; code that deletes workout history must delete reps, sets and sessions in that order.)*
+* **Crash Recovery:** Live set/rep state stays in C# memory and commits atomically per completed set. Open `workout_session` rows track `last_heartbeat_at` (refreshed every minute while the phone is connected) so a startup/idle sweeper closes sessions idle for 15 minutes. If the Brain restarts mid-workout, saved sets are kept, the unfinished set is lost, and the next connection closes the old session and opens a new one.
+* **Failed Saves:** each account has an ordered save queue (`WorkoutSaveQueue.cs`) that outlives the socket and the workout. If the database is unreachable, the Brain keeps finished sets and retries after 1 s, backing off to every 30 s. Retries never store a set twice, and a set that arrives after the sweeper closed its session reopens it. If the database refuses a set outright (such as a timestamp outside the workout), retrying can't help, so the Brain writes the full set to its log and moves on. The phone's Rest screen shows whether the set is saved, still being retried, or refused. **Unsaved sets are held in memory only, so restarting the Brain before the database recovers loses them.** A phone that disconnects during the outage can't reconnect until the database is back, because the Brain checks enrollment there; the saves carry on without it.
 * **Shared Multi-Gym & Auto-Location (`gym` + `account_gym` + `gym_equipment`):**
   * `gym` is **shareable across users on the same Brain** (`visibility = 'hub'` by default, or `'private'` for personal/garage gyms), storing `created_by_account_id`, optional `wifi_ssid`, nullable `latitude` / `longitude`, `geofence_radius_m` (default `150 m`), and **`archived_at timestamptz`** (`db/002_gym_soft_delete.sql`) for soft-deletes so historical `workout_session` rows always preserve their gym reference. One person sets up One Rincon Gym and its machines once—everyone on the hub shares the inventory and live `out_of_order` status (`updated_by_account_id`).
   * **Canonical weight normalization:** All `exercise_set.weight_kg` rows store SI kilograms (`1 lb = 0.45359237 kg`), while Android and Web allow per-exercise / per-equipment `lb` vs `kg` display toggles so progression compares seamlessly across gyms with mixed units.
   * `account_gym` tracks per-user gym favorites, `last_visited_at`, and `personal_notes` without duplicating machines.
   * **Auto-select order:** `wifi_ssid` match → one-shot foreground GPS Haversine match → manual pick (offering a 1-tap *"Pin GPS here?"* prompt for WebUI-created gyms that have `latitude IS NULL`).
   * `gym_equipment` persists `available` vs. `out_of_order` (shared across hub users); temporary *"in use right now"* skips stay in-memory on each lifter's `WorkoutSessionContext.SessionSkippedEquipmentIds`.
+
+### Skeleton Recordings
+To tune thresholds and replay real sets, the Brain can record the raw pose frames it receives (`SkeletonRecorder.cs`). Recordings contain **skeleton coordinates only, never video**.
+* **Contents:** one JSON Lines file per workout at `recordings/<UTC date>/<sessionId>.jsonl`: session and set markers, plus every `PoseFrame` from every camera, saved before processing with its arrival time.
+* **Setting:** `Recording:Enabled` in `appsettings.json`, currently **on by default**. It should become opt-in before anyone else uses the hub, because movement data is sensitive.
+* **Storage:** files stay on the Brain host, are gitignored, and are kept until deleted by hand.
 
 ---
 
@@ -226,7 +237,7 @@ Gym WiFi and cellular connections frequently drop for 2–15 seconds (concrete w
 
 ### Medium Drop (5–30s: WiFi ↔ LTE handoff or dead corner)
 * **Immediate reconnect:** Android `ConnectivityManager.NetworkCallback` triggers reconnect on network changes with jittered backoff (`0.5s → 1s → 2s → 4s → max 10s`).
-* **Idempotent session resume:** `RegisterSessionRequest.resume_session_id` reattaches to the existing in-memory `ManagedUserSession` instead of starting a duplicate workout. Brain keeps disconnected sessions warm for **~10 minutes** before the stale-session sweeper closes them.
+* **Session resume:** `RegisterSessionRequest` reattaches the signed-in account to its in-memory `ManagedUserSession` if it was active within the last **15 minutes** (the same limit the stale-session sweeper uses); otherwise a new workout starts. A dropped socket never ends a workout; only `EndSessionRequest` or the idle limit does. After `EndSessionRequest`, the next `RegisterSessionRequest` starts a new workout with its own start time. *(`resume_session_id` is reserved in the protocol but not used yet.)*
 * **Reliable control outbox:** State-changing requests (`StartSet`, `EndSet`, `EquipmentStatus`) include `client_timestamp_ms` + `correlation_id` and retry from a local outbox on reconnect so BT-remote presses during a dead zone still record accurate temporal ranges.
 
 ### Extended Dead Zone (Minutes offline)
@@ -248,9 +259,14 @@ Gym WiFi and cellular connections frequently drop for 2–15 seconds (concrete w
 
 1. **Completed (Alpha Foundation + Auth/RBAC + Onboarding + Embedded WebUI):**
    * Repo scaffold, `DESIGN.md`, `PROTOCOL.md`, Edition 2023 `control.proto` (`EXPLICIT`), 310-byte golden binary parity (C# + Kotlin `:core-protocol`).
-   * `.NET 11` (`runtime-async=on`) Brain: `CameraFusion`, `RepStateMachine`, strongly typed `ExerciseDefinition` enums, `ExerciseCatalogWatcher` (400 ms hot-reload), multi-user `SessionHub`, `SpotCheck.Data` (PostgreSQL 18 `WITHOUT OVERLAPS` + `PERIOD` FKs, shared gyms with soft-delete `archived_at`, GPS Haversine auto-match, `StaleSessionSweeper`), full Gym & Equipment CRUD, Account Profile & Goals (`GET`/`PUT /api/account/me`), RBAC (`owner`/`admin`/`user`) + expiring single-use invite codes (`db/003_account_roles_and_invites.sql`, `HubAdminEndpoints`), public OIDC discovery (`GET /api/auth/config`), clean-room OIDC/JWT validator (`OidcTokenValidator` + `OidcAuthTests`), Debug-only `AngularDevProxyMiddleware`, and swappable `ICoachLlmClient`.
+   * `.NET 11` (`runtime-async=on`) Brain: `CameraFusion`, `RepStateMachine`, strongly typed `ExerciseDefinition` enums, `ExerciseCatalogWatcher` (400 ms hot-reload), multi-user `SessionHub`, `SpotCheck.Data` (PostgreSQL 18 `WITHOUT OVERLAPS` + `PERIOD` FKs, shared gyms with soft-delete `archived_at`, GPS Haversine auto-match, `StaleSessionSweeper`), explicit `EndSessionRequest`, session resume, save retries with status on the phone, `SkeletonRecorder`, full Gym & Equipment CRUD, Account Profile & Goals (`GET`/`PUT /api/account/me`), RBAC (`owner`/`admin`/`user`) + expiring single-use invite codes (`db/003_account_roles_and_invites.sql`, `HubAdminEndpoints`), public OIDC discovery (`GET /api/auth/config`), clean-room OIDC/JWT validator (`OidcTokenValidator` + `OidcAuthTests`), Debug-only `AngularDevProxyMiddleware`, and swappable `ICoachLlmClient`.
    * Unified Android **`SpotCheck.apk`** (`:core-protocol`, `:core-ble`, `:app`) verified live on Pixel 10 Pro Fold + Pixel 5: **Mode Picker → Pre-login Brain Setup (`GET /api/auth/config`) → OIDC PKCE (`net.openid:appauth`) + RSA-2048 OAEP / AES-GCM `BiometricTokenVault` → Hub Bootstrap (`GET /api/account/me` + `GET /api/gyms`, auto-routing `403 ACCESS_DENIED` to `/enroll`)** with Companion Mode bypassing Brain setup & sign-in completely; embedded WebView (`EmbeddedWebScreen`) with origin-locked `WebViewCompat.addWebMessageListener("spotcheckHost")` token bridge; 5-screen CUJ Spotter UI (with `lb`/`kg` unit toggle, set & rest timers, optional demo/instructions modal, dual Primary + Companion Alignment Mode), unified Cobalt Blue + Light/System/Dark theme, Montserrat + Google Sans typography, adaptive app icon, Rear Display Mode, BT shutter remote hook, and `0..N` BTLE companion hub with Scan Response naming + 10 s / 25 s heartbeat watchdog.
    * **Angular 22 Zoneless + Angular Material 22 WebUI (`typescript/spotcheck-web/`):** 100% Signal Forms (`@angular/forms/signals`), `isolatedDeclarations` + `private` template bindings, real browser OIDC PKCE (`oidc-client-ts`) + `authGuard`, compact M3 (`density: -2`) Gym Builder (`/gyms`), Profile & Goals (`/profile`), Invite Enrollment (`/enroll`), and Hub Admin (`/admin`) with Light/System/Dark theme menu and circular Avatar menu.
+   * **Designed, not built yet** (described above as part of the target design):
+     * **Exercises:** only `back_squat` has a definition. The `duration` and `cardio` tracking modes and freeform logging of undefined exercises are not implemented.
+     * **Phone:** automatic gym selection by WiFi/GPS (the Brain's `/api/gyms/match` is ready), saving `Out of Order` / `In Use` from the workout screen, live workout plans, alignment arrows and headphone cues, tilt check, rep chimes, and recorded voice.
+     * **Network:** automatic reconnect, frame replay, stale-cue suppression, and the offline outbox. After a drop, reconnect from the Gym Lobby.
+     * **Coaching:** using goals, injuries and coaching style in rules or prompts, calculated rest targets, ending a set after inactivity, LLM function calling, Opus/Piper speech, and speech-to-text.
 2. **Next — End-to-End Live Workout & Voice Coaching:** Live dual-camera (tripods + BT remote) → Brain → Postgres 18 workout run; tripod tilt-level check in Alignment Mode; Push-to-Talk voice recording/STT + Opus 24–32 kb/s `AudioCueChunk` playback.
 3. **Next — Web Dashboards & Program Planner (`typescript/spotcheck-web/`):** Postgres 18 temporal progress charts (e1RM, volume, depth/ROM, symmetry) and training block editor.
 4. **Next — Local Debian AI Host:** Deploy `SpotCheck.Brain`, PostgreSQL 18, `llama-server` (`Qwen4-35B-A3B` with two-tier prompt context + in-process function calling, plus optional external MCP), and CPU `faster-whisper` + `Piper` TTS on the headless Debian server.

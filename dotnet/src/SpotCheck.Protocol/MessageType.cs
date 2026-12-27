@@ -31,4 +31,5 @@ public enum MessageType : byte
     CoachCue = 202,
     SensorControl = 203,
     AudioCueChunk = 204,
+    SaveStatus = 205,
 }

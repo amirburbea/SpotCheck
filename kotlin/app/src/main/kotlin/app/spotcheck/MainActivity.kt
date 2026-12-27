@@ -657,6 +657,7 @@ class MainActivity : FragmentActivity() {
                             val frame = activeSource?.latestFrame?.collectAsState()?.value
                             val fps = (activeSource as? CameraXMediaPipePoseSource)?.fps?.collectAsState()?.value ?: 20
                             val connState by brainClient.connectionState.collectAsState()
+                            val saveStatus by brainClient.saveStatus.collectAsState()
                             val peers by bleHub.connectedPeers.collectAsState()
                             val rearAvail by rearDisplay.isAvailable.collectAsState()
                             val rearActive by rearDisplay.isActive.collectAsState()
@@ -790,6 +791,8 @@ class MainActivity : FragmentActivity() {
 
                                 SpotterStep.REST -> RestAndCoachScreen(
                                     exercise = currentExercise,
+                                    connectionState = connState,
+                                    saveStatus = saveStatus,
                                     lastSet = lastCompletedSet ?: CompletedSetSummary(
                                         setNumber = currentSetNumber,
                                         reps = repCount,

@@ -29,7 +29,8 @@ enum class MessageType(val code: UByte) {
     POSE_FRAME(201u),
     COACH_CUE(202u),
     SENSOR_CONTROL(203u),
-    AUDIO_CUE_CHUNK(204u);
+    AUDIO_CUE_CHUNK(204u),
+    SAVE_STATUS(205u);
 
     companion object {
         private val byCode = entries.associateBy { it.code }

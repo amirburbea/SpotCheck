@@ -17,11 +17,44 @@ public sealed class SessionHub(
     ILogger<SessionHub>? logger = null)
 {
     private readonly ConcurrentDictionary<Guid, ManagedUserSession> _sessions = new();
+    private readonly ConcurrentDictionary<Guid, WorkoutSaveQueue> _saveQueues = new();
+
+    /// <summary>How long a disconnected workout stays resumable; matches when the sweeper closes its database row.</summary>
+    public TimeSpan IdleThreshold { get; init; } = StaleSessionSweeper.IdleThreshold;
+
+    public TimeProvider Clock { get; init; } = TimeProvider.System;
+
+    public TimeSpan FirstRetryDelay { get; init; } = TimeSpan.FromSeconds(1);
 
     public int ActiveUserCount => this._sessions.Count;
 
     public ManagedUserSession GetOrCreate(Guid accountId) =>
-        this._sessions.GetOrAdd(accountId, id => new ManagedUserSession(id, catalog, llm, workouts, logger));
+        this._sessions.GetOrAdd(accountId, id =>
+        {
+            WorkoutSaveQueue saves = this.SavesFor(id);
+            saves.ResetFailures();
+            return new ManagedUserSession(id, catalog, llm, saves, workouts, logger, this.Clock);
+        });
+
+    /// <summary>The account's save queue. It outlives each workout, so a finished one can still be written.</summary>
+    public WorkoutSaveQueue SavesFor(Guid accountId) =>
+        this._saveQueues.GetOrAdd(accountId, _ => new WorkoutSaveQueue(logger) { FirstRetryDelay = this.FirstRetryDelay });
+
+    /// <summary>
+    /// Resumes the account's workout after a brief disconnect, or starts a fresh one when the previous
+    /// workout ended, sat idle too long, or was already closed in the database.
+    /// </summary>
+    public async Task<ManagedUserSession> ResumeOrCreateAsync(Guid accountId, CancellationToken ct = default)
+    {
+        ManagedUserSession session = this.GetOrCreate(accountId);
+        if (await session.CanResumeAsync(this.IdleThreshold, ct))
+        {
+            return session;
+        }
+
+        this._sessions.TryRemove(KeyValuePair.Create(accountId, session));
+        return this.GetOrCreate(accountId);
+    }
 
     public void Remove(Guid accountId) => this._sessions.TryRemove(accountId, out _);
 }
@@ -30,9 +63,17 @@ public sealed class ManagedUserSession(
     Guid accountId,
     ExerciseCatalog catalog,
     ICoachLlmClient llm,
+    WorkoutSaveQueue saves,
     IWorkoutRepository? workouts = null,
-    ILogger? logger = null)
+    ILogger? logger = null,
+    TimeProvider? clock = null)
 {
+    /// <summary>A camera silent for longer than this (Bluetooth drop, dead battery) loses its say in camera selection.</summary>
+    private static readonly TimeSpan CameraSilenceLimit = TimeSpan.FromSeconds(1);
+
+    /// <summary>How long a reply waits for its save; after this the save carries on in the background.</summary>
+    private static readonly TimeSpan SaveGrace = TimeSpan.FromSeconds(2);
+
     private static readonly int[] DefaultRequiredJoints =
     [
         PoseLandmarks.LeftShoulder,
@@ -48,6 +89,8 @@ public sealed class ManagedUserSession(
     private readonly Lock _gate = new();
     private readonly CameraFusion _fusion = new();
     private readonly Dictionary<byte, float> _scores = [];
+    private readonly Dictionary<byte, long> _lastFrameAt = [];
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly List<CompletedRepPayload> _completedRepsInCurrentSet = [];
 
     private ExerciseDefinition? _activeExercise;
@@ -59,17 +102,72 @@ public sealed class ManagedUserSession(
     private int? _activeTargetReps;
     private int _activeSetMaxCameras = 1;
     private int? _targetDurationMin = 60;
+    private bool _dbOpenRequested;
     private bool _dbSessionOpened;
+    private bool _ended;
     private uint _nextCueId;
 
     public Guid SessionId { get; } = Guid.NewGuid();
     public WorkoutSessionContext Context { get; } = new(accountId);
 
+    public bool IsEnded
+    {
+        get
+        {
+            lock (this._gate)
+            {
+                return this._ended;
+            }
+        }
+    }
+
+    public async Task<bool> CanResumeAsync(TimeSpan idleThreshold, CancellationToken ct = default)
+    {
+        lock (this._gate)
+        {
+            if (this._ended || DateTimeOffset.UtcNow - this.Context.LastHeartbeatAt > idleThreshold)
+            {
+                return false;
+            }
+        }
+
+        return await this.HeartbeatAsync(ct);
+    }
+
+    /// <summary>
+    /// Marks the workout as still in progress so warm-ups and long rests are not swept as abandoned.
+    /// Returns false only when the database has already closed the session.
+    /// </summary>
+    public async Task<bool> HeartbeatAsync(CancellationToken ct = default)
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        lock (this._gate)
+        {
+            if (this._ended)
+            {
+                return false;
+            }
+
+            this.Context.LastHeartbeatAt = now;
+            if (!this._dbSessionOpened || workouts is null)
+            {
+                return true;
+            }
+        }
+
+        try
+        {
+            return await workouts.TouchSessionHeartbeatAsync(accountId, this.Context.StartedAt, now, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger?.LogWarning(ex, "Failed to refresh workout_session heartbeat for {AccountId}.", accountId);
+            return true;
+        }
+    }
+
     public async Task<RegisterSessionResponse> RegisterSessionAsync(RegisterSessionRequest req, CancellationToken ct = default)
     {
-        bool shouldOpenDbSession;
-        Guid? gymId;
-
         lock (this._gate)
         {
             if (req.HasGymId && Guid.TryParse(req.GymId, out Guid parsedGym))
@@ -93,26 +191,9 @@ public sealed class ManagedUserSession(
                     LastTargetScore: 0f,
                     LastSeenAt: now);
             }
-
-            shouldOpenDbSession = !this._dbSessionOpened;
-            gymId = this.Context.GymId;
         }
 
-        if (shouldOpenDbSession && workouts is not null)
-        {
-            try
-            {
-                await workouts.OpenSessionAsync(accountId, this.Context.StartedAt, gymId, ct);
-                lock (this._gate)
-                {
-                    this._dbSessionOpened = true;
-                }
-            }
-            catch (Exception ex)
-            {
-                logger?.LogWarning(ex, "Failed to open workout_session in Postgres for {AccountId}; continuing in-memory.", accountId);
-            }
-        }
+        await WaitBrieflyAsync(this.EnsureDbSessionOpen(), ct);
 
         return new RegisterSessionResponse
         {
@@ -127,6 +208,15 @@ public sealed class ManagedUserSession(
     {
         lock (this._gate)
         {
+            if (this._ended)
+            {
+                return (null, new ErrorResponse
+                {
+                    CorrelationId = req.CorrelationId,
+                    Message = "This workout has ended. Register a new session before starting a set.",
+                }, []);
+            }
+
             if (!catalog.TryGet(req.ExerciseId, out ExerciseDefinition exercise))
             {
                 return (null, new ErrorResponse
@@ -252,24 +342,9 @@ public sealed class ManagedUserSession(
 
         if (commitPayload is not null && workouts is not null)
         {
-            try
-            {
-                if (!this._dbSessionOpened)
-                {
-                    await workouts.OpenSessionAsync(accountId, this.Context.StartedAt, this.Context.GymId, ct);
-                    lock (this._gate)
-                    {
-                        this._dbSessionOpened = true;
-                    }
-                }
-
-                await workouts.CommitCompletedSetAsync(commitPayload, ct);
-                await workouts.TouchSessionHeartbeatAsync(accountId, this.Context.StartedAt, DateTimeOffset.UtcNow, ct);
-            }
-            catch (Exception ex)
-            {
-                logger?.LogWarning(ex, "Failed to commit completed set for {AccountId}.", accountId);
-            }
+            _ = this.EnsureDbSessionOpen();
+            Task saved = saves.EnqueueAsync("save a completed set", token => workouts.CommitCompletedSetAsync(commitPayload, token), commitPayload);
+            await WaitBrieflyAsync(saved, ct);
         }
 
         CoachCue? debriefCue = null;
@@ -317,7 +392,8 @@ public sealed class ManagedUserSession(
                 endedAt = this.Context.StartedAt.AddSeconds(1);
             }
 
-            shouldCloseDb = this._dbSessionOpened;
+            this._ended = true;
+            shouldCloseDb = this._dbOpenRequested;
             this._dbSessionOpened = false;
             this._activeExercise = null;
             this._repStateMachine = null;
@@ -329,23 +405,45 @@ public sealed class ManagedUserSession(
 
         if (shouldCloseDb && workouts is not null)
         {
-            try
+            string summaryJson = JsonSerializer.Serialize(new
             {
-                string summaryJson = JsonSerializer.Serialize(new
-                {
-                    closedExplicitly = true,
-                    endedAtUtc = endedAt,
-                });
-                await workouts.CompleteSessionAsync(accountId, this.Context.StartedAt, endedAt, summaryJson, ct);
-            }
-            catch (Exception ex)
-            {
-                logger?.LogWarning(ex, "Failed to complete workout_session for {AccountId}.", accountId);
-            }
+                closedExplicitly = true,
+                endedAtUtc = endedAt,
+            });
+            Task closed = saves.EnqueueAsync("complete a workout", token =>
+                workouts.CompleteSessionAsync(accountId, this.Context.StartedAt, endedAt, summaryJson, token));
+            await WaitBrieflyAsync(closed, ct);
         }
 
         return (new AckResponse { CorrelationId = req.CorrelationId }, controls);
     }
+
+    private Task EnsureDbSessionOpen()
+    {
+        Guid? gymId;
+        lock (this._gate)
+        {
+            if (workouts is null || this._dbOpenRequested)
+            {
+                return Task.CompletedTask;
+            }
+
+            this._dbOpenRequested = true;
+            gymId = this.Context.GymId;
+        }
+
+        return saves.EnqueueAsync("open a workout", async token =>
+        {
+            await workouts.OpenSessionAsync(accountId, this.Context.StartedAt, gymId, token);
+            lock (this._gate)
+            {
+                this._dbSessionOpened = !this._ended;
+            }
+        });
+    }
+
+    private static Task WaitBrieflyAsync(Task save, CancellationToken ct) =>
+        Task.WhenAny(save, Task.Delay(SaveGrace, ct));
 
     public async Task<CoachCue?> HandleVoiceQueryAsync(VoiceQueryRequest req, CancellationToken ct = default)
     {
@@ -416,17 +514,26 @@ public sealed class ManagedUserSession(
 
             float score = this._fusion.ScoreFrame(frame, this._activeRequiredJoints);
             this._scores[frame.CameraSlot] = score;
+            this._lastFrameAt[frame.CameraSlot] = this._clock.GetTimestamp();
+            this.DropSilentCameras();
             CameraSelectionResult selection = this._fusion.SelectActiveCamera(this._scores);
 
             if (this._activeExercise is null ||
                 this._repStateMachine is null ||
                 frame.WorldLandmarks is null ||
-                selection.ActiveCameraSlot != frame.CameraSlot)
+                !this._fusion.IsUsable(score))
             {
                 return [];
             }
 
+            // Every usable camera informs the form rules for its angle; only the active one counts reps.
             Dictionary<string, float> metrics = ExerciseMetricEvaluator.Evaluate(this._activeExercise, frame.WorldLandmarks);
+            this._repStateMachine.ObserveView(frame.TsDeltaMs, metrics, angleHint);
+            if (selection.ActiveCameraSlot != frame.CameraSlot)
+            {
+                return [];
+            }
+
             RepStepResult step = this._repStateMachine.Update(frame.TsDeltaMs, metrics, angleHint);
             this.Context.CompletedRepsInSet = step.CompletedRepCount;
 
@@ -546,6 +653,17 @@ public sealed class ManagedUserSession(
             });
         }
         return list;
+    }
+
+    private void DropSilentCameras()
+    {
+        foreach ((byte slot, long lastFrameAt) in this._lastFrameAt)
+        {
+            if (this._clock.GetElapsedTime(lastFrameAt) > CameraSilenceLimit)
+            {
+                this._scores.Remove(slot);
+            }
+        }
     }
 
     private static CameraAngle MapAngleHint(CameraAngleHint hint) => hint switch

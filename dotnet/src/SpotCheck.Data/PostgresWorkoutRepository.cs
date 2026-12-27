@@ -12,19 +12,56 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
     public async Task OpenSessionAsync(Guid accountId, DateTimeOffset startedAt, Guid? gymId, CancellationToken ct = default)
     {
         await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+        await using NpgsqlTransaction tx = await conn.BeginTransactionAsync(ct);
+
+        // A retry after a lost reply may find the session already open.
+        await using (NpgsqlCommand existsCmd = new("""
+            SELECT EXISTS (SELECT 1 FROM workout_session WHERE account_id = $1 AND lower(session_period) = $2);
+            """, conn, tx))
+        {
+            existsCmd.Parameters.AddWithValue(accountId);
+            existsCmd.Parameters.AddWithValue(startedAt.ToUniversalTime());
+            if (await existsCmd.ExecuteScalarAsync(ct) is true)
+            {
+                return;
+            }
+        }
+
+        // A Brain restart can leave this account's previous session open-ended, which would overlap the new one
+        // and block every save. Close it at its last activity, never earlier than a set it already contains.
+        await using (NpgsqlCommand closeCmd = new("""
+            UPDATE workout_session s
+            SET session_period = tstzrange(
+                  lower(s.session_period),
+                  GREATEST(
+                    LEAST(GREATEST(s.last_heartbeat_at, lower(s.session_period) + interval '1 second'), $2),
+                    (SELECT max(upper(e.set_period))
+                     FROM exercise_set e
+                     WHERE e.account_id = s.account_id AND e.set_period && s.session_period)),
+                  '[)'),
+                status = 'abandoned'
+            WHERE s.account_id = $1 AND s.status = 'active' AND lower(s.session_period) < $2;
+            """, conn, tx))
+        {
+            closeCmd.Parameters.AddWithValue(accountId);
+            closeCmd.Parameters.AddWithValue(startedAt.ToUniversalTime());
+            await closeCmd.ExecuteNonQueryAsync(ct);
+        }
+
         await using NpgsqlCommand cmd = new("""
             INSERT INTO workout_session (account_id, session_period, gym_id, status, last_heartbeat_at)
-            VALUES ($1, tstzrange($2, NULL, '[)'), $3, 'active', $2);
-            """, conn);
+            VALUES ($1, tstzrange($2, NULL, '[)'), $3, 'active', GREATEST($2, now()));
+            """, conn, tx);
 
         cmd.Parameters.AddWithValue(accountId);
         cmd.Parameters.AddWithValue(startedAt.ToUniversalTime());
         cmd.Parameters.AddWithValue((object?)gymId ?? DBNull.Value);
 
         await cmd.ExecuteNonQueryAsync(ct);
+        await tx.CommitAsync(ct);
     }
 
-    public async Task TouchSessionHeartbeatAsync(Guid accountId, DateTimeOffset startedAt, DateTimeOffset heartbeatAt, CancellationToken ct = default)
+    public async Task<bool> TouchSessionHeartbeatAsync(Guid accountId, DateTimeOffset startedAt, DateTimeOffset heartbeatAt, CancellationToken ct = default)
     {
         await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
         await using NpgsqlCommand cmd = new("""
@@ -37,7 +74,7 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
         cmd.Parameters.AddWithValue(startedAt.ToUniversalTime());
         cmd.Parameters.AddWithValue(heartbeatAt.ToUniversalTime());
 
-        await cmd.ExecuteNonQueryAsync(ct);
+        return await cmd.ExecuteNonQueryAsync(ct) > 0;
     }
 
     public async Task CompleteSessionAsync(Guid accountId, DateTimeOffset startedAt, DateTimeOffset endedAt, string summaryJson, CancellationToken ct = default)
@@ -64,6 +101,36 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
     {
         await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
         await using NpgsqlTransaction tx = await conn.BeginTransactionAsync(ct);
+
+        // A retry after a lost reply may find the set already stored, always together with its reps.
+        await using (NpgsqlCommand existsCmd = new("""
+            SELECT EXISTS (SELECT 1 FROM exercise_set WHERE account_id = $1 AND set_period = tstzrange($2, $3, '[)'));
+            """, conn, tx))
+        {
+            existsCmd.Parameters.AddWithValue(set.AccountId);
+            existsCmd.Parameters.AddWithValue(set.SetStart.ToUniversalTime());
+            existsCmd.Parameters.AddWithValue(set.SetEnd.ToUniversalTime());
+            if (await existsCmd.ExecuteScalarAsync(ct) is true)
+            {
+                return;
+            }
+        }
+
+        // After a long database outage the sweeper may have closed this session before its sets arrived, so reopen it.
+        // The heartbeat moves with the set, so a later sweep can never cut the session short of it.
+        await using (NpgsqlCommand sessionCmd = new("""
+            UPDATE workout_session
+            SET session_period = tstzrange(lower(session_period), NULL, '[)'),
+                status = 'active',
+                last_heartbeat_at = GREATEST(last_heartbeat_at, $3)
+            WHERE account_id = $1 AND lower(session_period) = $2 AND status IN ('active', 'abandoned');
+            """, conn, tx))
+        {
+            sessionCmd.Parameters.AddWithValue(set.AccountId);
+            sessionCmd.Parameters.AddWithValue(set.SessionStart.ToUniversalTime());
+            sessionCmd.Parameters.AddWithValue(set.SetEnd.ToUniversalTime());
+            await sessionCmd.ExecuteNonQueryAsync(ct);
+        }
 
         await using (NpgsqlCommand setCmd = new("""
             INSERT INTO exercise_set (

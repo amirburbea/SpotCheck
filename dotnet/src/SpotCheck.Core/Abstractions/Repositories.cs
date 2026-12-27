@@ -102,10 +102,12 @@ public interface IGymRepository
     Task<bool> DeleteEquipmentAsync(Guid equipmentId, Guid callerAccountId, CancellationToken ct = default);
 }
 
+/// <summary>Opening, committing and completing are safe to repeat, because a save is retried when its reply is lost.</summary>
 public interface IWorkoutRepository
 {
     Task OpenSessionAsync(Guid accountId, DateTimeOffset startedAt, Guid? gymId, CancellationToken ct = default);
-    Task TouchSessionHeartbeatAsync(Guid accountId, DateTimeOffset startedAt, DateTimeOffset heartbeatAt, CancellationToken ct = default);
+    /// <summary>Returns false when the session is no longer active, so no further sets can be saved to it.</summary>
+    Task<bool> TouchSessionHeartbeatAsync(Guid accountId, DateTimeOffset startedAt, DateTimeOffset heartbeatAt, CancellationToken ct = default);
     Task CompleteSessionAsync(Guid accountId, DateTimeOffset startedAt, DateTimeOffset endedAt, string summaryJson, CancellationToken ct = default);
     Task CommitCompletedSetAsync(CompletedSetPayload set, CancellationToken ct = default);
     Task<int> SweepAbandonedSessionsAsync(TimeSpan idleThreshold, CancellationToken ct = default);
