@@ -368,6 +368,7 @@ class MainActivity : FragmentActivity() {
             } else {
                 ModalNavigationDrawer(
                     drawerState = drawerState,
+                    gesturesEnabled = activeWebRoute == null,
                     drawerContent = {
                         ModalDrawerSheet(
                             drawerContainerColor = palette.surface,

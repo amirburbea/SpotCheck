@@ -143,6 +143,11 @@ select:user-valid {
   white-space: nowrap;
 }
 
+.mat-mdc-select-panel {
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
 /* Clean, unclipped snackbars across desktop and embedded mobile WebView */
 .mat-mdc-snack-bar-container {
   --mat-snack-bar-container-color: light-dark(#1e293b, #1e293b);

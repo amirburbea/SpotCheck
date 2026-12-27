@@ -94,7 +94,12 @@ fun EmbeddedWebScreen(
                 fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold,
             )
-            TextButton(onClick = { webViewRef?.reload() }) {
+            TextButton(
+                onClick = {
+                    webViewRef?.clearCache(true)
+                    webViewRef?.reload()
+                },
+            ) {
                 Text("Reload", color = c.muted, fontFamily = GoogleSansText)
             }
         }
