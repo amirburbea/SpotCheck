@@ -17,8 +17,6 @@ dependencyResolutionManagement {
 rootProject.name = "SpotCheck"
 
 include(":core-protocol")
+include(":core-ble")
 include(":app")
-// Uncomment as companion / pose / BLE modules split out:
-// include(":core-pose")
-// include(":core-ble")
-// include(":app-companion")
+include(":app-companion")

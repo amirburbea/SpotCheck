@@ -1,5 +1,6 @@
 package app.spotcheck.ui
 
+import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,11 +29,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.spotcheck.ble.CompanionLinkState
 import app.spotcheck.net.ConnectionState
 import app.spotcheck.protocol.PoseFrame
+
+private val GoogleSansText: FontFamily = runCatching {
+    FontFamily(Typeface.create("google-sans-text", Typeface.NORMAL))
+}.getOrDefault(FontFamily.SansSerif)
+
+private val GoogleSansDisplay: FontFamily = runCatching {
+    FontFamily(Typeface.create("google-sans", Typeface.NORMAL))
+}.getOrDefault(FontFamily.SansSerif)
 
 private val SkeletonEdges = listOf(
     11 to 12, // shoulders
@@ -64,11 +75,13 @@ fun SpotCheckScreen(
     isLiveCamera: Boolean,
     lensLabel: String,
     fps: Int,
+    companionLinkState: CompanionLinkState,
     selectedDurationMin: Int?,
     rearDisplayAvailable: Boolean,
     rearDisplayActive: Boolean,
     onSelectDuration: (Int?) -> Unit,
     onToggleConnect: () -> Unit,
+    onToggleCompanion: () -> Unit,
     onToggleSet: () -> Unit,
     onToggleRearDisplay: () -> Unit,
 ) {
@@ -94,22 +107,29 @@ fun SpotCheckScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = if (isLiveCamera) "POSE ONLY · $lensLabel · ${fps}fps" else "DEMO WIREFRAME · NO VIDEO",
+                text = if (isLiveCamera) "Pose only · $lensLabel · ${fps} fps" else "Demo wireframe · No video",
                 color = Color(0xFF00E676),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontFamily = GoogleSansText,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
                 modifier = Modifier
-                    .background(Color(0xFF102016), RoundedCornerShape(6.dp))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .background(Color(0xFF102016), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
             )
             Text(
-                text = connectionState.name,
+                text = when (connectionState) {
+                    ConnectionState.CONNECTED -> "Connected"
+                    ConnectionState.CONNECTING -> "Connecting…"
+                    ConnectionState.RECONNECTING -> "Reconnecting…"
+                    ConnectionState.DISCONNECTED -> "Disconnected"
+                },
                 color = when (connectionState) {
                     ConnectionState.CONNECTED -> Color(0xFF00E676)
                     ConnectionState.CONNECTING, ConnectionState.RECONNECTING -> Color(0xFFFFC107)
                     ConnectionState.DISCONNECTED -> Color(0xFF9E9E9E)
                 },
-                fontSize = 12.sp,
+                fontFamily = GoogleSansText,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
             )
         }
@@ -127,16 +147,18 @@ fun SpotCheckScreen(
                 Text(
                     text = lastCueText,
                     color = Color(0xFFFFD54F),
+                    fontFamily = GoogleSansDisplay,
                     fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                 )
             }
 
             Text(
-                text = "REPS: $repCount",
+                text = "Reps: $repCount",
                 color = Color.White,
+                fontFamily = GoogleSansDisplay,
                 fontSize = 28.sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.SemiBold,
             )
 
             // 1-tap session duration chips (pre-selected to 60m default; shown before connecting)
@@ -150,8 +172,9 @@ fun SpotCheckScreen(
                         Text(
                             text = if (selected) "$label ✓" else label,
                             color = if (selected) Color.Black else Color.LightGray,
+                            fontFamily = GoogleSansText,
                             fontSize = 12.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                             modifier = Modifier
                                 .background(
                                     if (selected) Color(0xFF00E676) else Color(0xFF1F1F1F),
@@ -170,8 +193,9 @@ fun SpotCheckScreen(
             ) {
                 OutlinedButton(onClick = onToggleConnect) {
                     Text(
-                        text = if (connectionState == ConnectionState.CONNECTED) "Disconnect" else "Connect Brain",
+                        text = if (connectionState == ConnectionState.CONNECTED) "Disconnect" else "Connect",
                         color = Color.White,
+                        fontFamily = GoogleSansText,
                     )
                 }
 
@@ -181,7 +205,22 @@ fun SpotCheckScreen(
                         containerColor = if (isSetActive) Color(0xFFD32F2F) else Color(0xFF00C853),
                     ),
                 ) {
-                    Text(if (isSetActive) "End Set" else "Start Set")
+                    Text(
+                        text = if (isSetActive) "End Set" else "Start Set",
+                        fontFamily = GoogleSansText,
+                    )
+                }
+
+                OutlinedButton(onClick = onToggleCompanion) {
+                    Text(
+                        text = when (companionLinkState) {
+                            CompanionLinkState.CONNECTED -> "Cam 2 ✓"
+                            CompanionLinkState.SCANNING, CompanionLinkState.CONNECTING -> "Cam 2…"
+                            CompanionLinkState.DISCONNECTED -> "+ Cam 2"
+                        },
+                        color = if (companionLinkState == CompanionLinkState.CONNECTED) Color(0xFF00E676) else Color.White,
+                        fontFamily = GoogleSansText,
+                    )
                 }
 
                 if (rearDisplayAvailable) {
@@ -189,6 +228,7 @@ fun SpotCheckScreen(
                         Text(
                             text = if (rearDisplayActive) "Inner" else "Rear",
                             color = Color.Cyan,
+                            fontFamily = GoogleSansText,
                         )
                     }
                 }

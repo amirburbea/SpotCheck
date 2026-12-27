@@ -1,0 +1,229 @@
+package app.spotcheck.companion
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Matrix
+import android.os.SystemClock
+import android.util.Size
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.LifecycleOwner
+import app.spotcheck.ble.BleSensorMode
+import app.spotcheck.protocol.ImageLandmark
+import app.spotcheck.protocol.PoseFrame
+import app.spotcheck.protocol.PoseFrameFlags
+import app.spotcheck.protocol.WorldLandmark
+import com.google.mediapipe.framework.image.BitmapImageBuilder
+import com.google.mediapipe.tasks.core.BaseOptions
+import com.google.mediapipe.tasks.core.Delegate
+import com.google.mediapipe.tasks.vision.core.RunningMode
+import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarker
+import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarkerResult
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Low-power silent sensor pose pipeline for Pixel 5 (Android 14).
+ * - ImageAnalysis ONLY (no Preview, no VideoCapture)
+ * - Uses Lite pose model @ 480x360 with frame-rate throttling (15-20 fps)
+ * - Drops to 0 fps inference automatically during IDLE between sets to save battery & thermals
+ */
+class CompanionPosePipeline(
+    private val context: Context,
+    private val lifecycleOwner: LifecycleOwner,
+    private val onPoseFrame: (PoseFrame) -> Unit,
+) {
+    private val executor = Executors.newSingleThreadExecutor()
+    private val lock = Any()
+    private val seq = AtomicInteger(0)
+
+    private val _fps = MutableStateFlow(0)
+    val fps: StateFlow<Int> = _fps
+
+    private val _targetLocked = MutableStateFlow(false)
+    val targetLocked: StateFlow<Boolean> = _targetLocked
+
+    @Volatile private var stopped = false
+    @Volatile private var mode = BleSensorMode.IDLE
+    @Volatile private var minFrameIntervalMs = 55L // ~18 fps default when ACTIVE
+    @Volatile private var lastProcessedMs = 0L
+
+    private var landmarker: PoseLandmarker? = null
+    private var provider: ProcessCameraProvider? = null
+    private var analysis: ImageAnalysis? = null
+    private var lastAspectRatio = 0.75f
+    private var fpsWindowStartMs = SystemClock.elapsedRealtime()
+    private var fpsWindowFrames = 0
+
+    fun setControl(newMode: BleSensorMode, targetFps: Int) {
+        mode = newMode
+        val clamped = targetFps.coerceIn(1, 24)
+        minFrameIntervalMs = if (newMode == BleSensorMode.IDLE) Long.MAX_VALUE else (1000L / clamped)
+        if (newMode == BleSensorMode.IDLE) {
+            _fps.value = 0
+            _targetLocked.value = false
+        }
+    }
+
+    fun start() {
+        stopped = false
+        synchronized(lock) {
+            landmarker = createLandmarker(Delegate.GPU) ?: createLandmarker(Delegate.CPU)
+        }
+
+        val future = ProcessCameraProvider.getInstance(context)
+        future.addListener({
+            if (stopped) return@addListener
+            val p = future.get()
+            provider = p
+
+            val res = ResolutionSelector.Builder()
+                .setResolutionStrategy(
+                    ResolutionStrategy(Size(480, 360), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER),
+                )
+                .build()
+
+            val imgAnalysis = ImageAnalysis.Builder()
+                .setResolutionSelector(res)
+                .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                .build()
+
+            imgAnalysis.setAnalyzer(executor) { proxy -> analyze(proxy) }
+            analysis = imgAnalysis
+
+            p.unbindAll()
+            p.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, imgAnalysis)
+        }, ContextCompat.getMainExecutor(context))
+    }
+
+    fun stop() {
+        stopped = true
+        analysis?.clearAnalyzer()
+        analysis = null
+        provider?.unbindAll()
+        provider = null
+        synchronized(lock) {
+            runCatching { landmarker?.close() }
+            landmarker = null
+        }
+        _fps.value = 0
+    }
+
+    private fun createLandmarker(delegate: Delegate): PoseLandmarker? = runCatching {
+        val base = BaseOptions.builder()
+            .setModelAssetPath("pose_landmarker_lite.task")
+            .setDelegate(delegate)
+            .build()
+
+        val opts = PoseLandmarker.PoseLandmarkerOptions.builder()
+            .setBaseOptions(base)
+            .setRunningMode(RunningMode.LIVE_STREAM)
+            .setNumPoses(2)
+            .setMinPoseDetectionConfidence(0.55f)
+            .setMinPosePresenceConfidence(0.55f)
+            .setMinTrackingConfidence(0.55f)
+            .setResultListener { res, _ -> onResult(res) }
+            .build()
+
+        PoseLandmarker.createFromOptions(context, opts)
+    }.getOrNull()
+
+    private fun analyze(proxy: ImageProxy) {
+        try {
+            if (stopped || mode == BleSensorMode.IDLE) return
+
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastProcessedMs < minFrameIntervalMs) return
+            lastProcessedMs = now
+
+            val rot = proxy.imageInfo.rotationDegrees
+            val raw = proxy.toBitmap()
+            val upright = if (rot != 0) {
+                val m = Matrix().apply { postRotate(rot.toFloat()) }
+                Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, false)
+            } else {
+                raw
+            }
+
+            lastAspectRatio = upright.width.toFloat() / upright.height.toFloat()
+            val mpImage = BitmapImageBuilder(upright).build()
+
+            synchronized(lock) {
+                if (!stopped) {
+                    runCatching { landmarker?.detectAsync(mpImage, now) }
+                }
+            }
+        } finally {
+            proxy.close()
+        }
+    }
+
+    private fun onResult(result: PoseLandmarkerResult) {
+        if (stopped || mode == BleSensorMode.IDLE) return
+        updateFps()
+
+        val poses = result.landmarks()
+        if (poses.isEmpty()) {
+            _targetLocked.value = false
+            return
+        }
+
+        val lms = poses[0]
+        if (lms.size < PoseFrame.LANDMARK_COUNT) return
+        _targetLocked.value = true
+
+        val imageLm = Array(PoseFrame.LANDMARK_COUNT) { i ->
+            val lm = lms[i]
+            val inBounds = lm.x() in 0f..1f && lm.y() in 0f..1f
+            ImageLandmark(
+                x = lm.x().coerceIn(0f, 1f),
+                y = lm.y().coerceIn(0f, 1f),
+                visibility = if (inBounds) lm.visibility().orElse(0.9f) else 0f,
+            )
+        }
+
+        val worldPoses = result.worldLandmarks()
+        val worldLm = if (worldPoses.isNotEmpty() && worldPoses[0].size >= PoseFrame.LANDMARK_COUNT) {
+            val w = worldPoses[0]
+            Array(PoseFrame.LANDMARK_COUNT) { i -> WorldLandmark(w[i].x(), w[i].y(), w[i].z()) }
+        } else {
+            null
+        }
+
+        var flags = PoseFrameFlags.TARGET_LOCKED
+        if (worldLm != null) flags = flags or PoseFrameFlags.HAS_WORLD
+        if (poses.size > 1) flags = flags or PoseFrameFlags.MULTI_PERSON
+
+        // Companion stamps monotonic elapsedRealtime (low 31 bits); Hub rewrites via bleOffsetMs.
+        val frame = PoseFrame(
+            cameraSlot = 1u,
+            frameSeq = seq.incrementAndGet().toUInt(),
+            tsDeltaMs = (result.timestampMs() and 0x7FFFFFFFL).toInt(),
+            flags = flags,
+            targetScore = 0.9f,
+            aspectRatio = lastAspectRatio,
+            imageLandmarks = imageLm,
+            worldLandmarks = worldLm,
+        )
+        onPoseFrame(frame)
+    }
+
+    private fun updateFps() {
+        fpsWindowFrames++
+        val now = SystemClock.elapsedRealtime()
+        val elapsed = now - fpsWindowStartMs
+        if (elapsed >= 1000L) {
+            _fps.value = ((fpsWindowFrames * 1000L) / elapsed).toInt()
+            fpsWindowFrames = 0
+            fpsWindowStartMs = now
+        }
+    }
+}

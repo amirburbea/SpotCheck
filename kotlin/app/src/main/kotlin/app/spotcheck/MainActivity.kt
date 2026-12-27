@@ -20,6 +20,9 @@ import app.spotcheck.audio.AndroidAudioCueController
 import app.spotcheck.audio.AudioCueController
 import app.spotcheck.auth.AuthTokenProvider
 import app.spotcheck.auth.DevAuthTokenProvider
+import app.spotcheck.ble.BleHubCentral
+import app.spotcheck.ble.BleSensorMode
+import app.spotcheck.ble.CompanionLinkState
 import app.spotcheck.display.RearDisplayController
 import app.spotcheck.net.BrainClient
 import app.spotcheck.net.ConnectionState
@@ -36,6 +39,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var brainClient: BrainClient
     private lateinit var audioCues: AudioCueController
     private lateinit var rearDisplay: RearDisplayController
+    private lateinit var bleHub: BleHubCentral
 
     private var poseSource by mutableStateOf<PoseSource?>(null)
     private var isLiveCamera by mutableStateOf(false)
@@ -57,6 +61,14 @@ class MainActivity : ComponentActivity() {
         startBestAvailablePoseSource(cameraGranted = granted, rearCamera = useRearCamera)
     }
 
+    private val requestBlePermissions = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { results ->
+        if (results.values.all { it }) {
+            bleHub.startScanAndConnect()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -65,6 +77,25 @@ class MainActivity : ComponentActivity() {
         brainClient = OkHttpBrainClient(tokenProvider, lifecycleScope)
         audioCues = AndroidAudioCueController(this)
         rearDisplay = RearDisplayController(this, lifecycleScope)
+        bleHub = BleHubCentral(this, lifecycleScope)
+
+        lifecycleScope.launch {
+            bleHub.companionFrames.collect { companionFrame ->
+                if (isSetActive) {
+                    brainClient.sendPoseFrame(companionFrame)
+                }
+            }
+        }
+
+        lifecycleScope.launch {
+            brainClient.sensorControls.collect { ctrl ->
+                val mode = when (ctrl.mode) {
+                    app.spotcheck.protocol.v1.SensorMode.SENSOR_MODE_ACTIVE -> BleSensorMode.ACTIVE
+                    else -> BleSensorMode.IDLE
+                }
+                bleHub.setCompanionMode(mode, ctrl.targetFps.takeIf { it > 0 } ?: 18)
+            }
+        }
 
         lifecycleScope.launch {
             brainClient.coachCues.collect { cue ->
@@ -101,6 +132,7 @@ class MainActivity : ComponentActivity() {
             val frame = activeSource?.latestFrame?.collectAsState()?.value
             val fps = (activeSource as? CameraXMediaPipePoseSource)?.fps?.collectAsState()?.value ?: 20
             val connState by brainClient.connectionState.collectAsState()
+            val companionState by bleHub.linkState.collectAsState()
             val rearAvail by rearDisplay.isAvailable.collectAsState()
             val rearActive by rearDisplay.isActive.collectAsState()
 
@@ -112,8 +144,9 @@ class MainActivity : ComponentActivity() {
                 highlightJoints = highlightJoints,
                 isSetActive = isSetActive,
                 isLiveCamera = isLiveCamera,
-                lensLabel = if (useRearCamera) "REAR 1x" else "FRONT",
+                lensLabel = if (useRearCamera) "Rear 1x" else "Front",
                 fps = fps,
+                companionLinkState = companionState,
                 selectedDurationMin = selectedDurationMin,
                 rearDisplayAvailable = rearAvail,
                 rearDisplayActive = rearActive,
@@ -123,6 +156,21 @@ class MainActivity : ComponentActivity() {
                         brainClient.disconnect()
                     } else {
                         brainClient.connect(defaultBrainWsUrl, Build.MODEL, selectedDurationMin)
+                    }
+                },
+                onToggleCompanion = {
+                    if (companionState == CompanionLinkState.DISCONNECTED) {
+                        val blePerms = arrayOf(
+                            Manifest.permission.BLUETOOTH_SCAN,
+                            Manifest.permission.BLUETOOTH_CONNECT,
+                        )
+                        if (blePerms.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }) {
+                            bleHub.startScanAndConnect()
+                        } else {
+                            requestBlePermissions.launch(blePerms)
+                        }
+                    } else {
+                        bleHub.disconnect()
                     }
                 },
                 onToggleSet = ::toggleSet,
@@ -164,18 +212,21 @@ class MainActivity : ComponentActivity() {
         if (isSetActive) {
             isSetActive = false
             highlightJoints = emptySet()
+            bleHub.setCompanionMode(BleSensorMode.IDLE, 0)
             brainClient.endSet()
         } else {
             isSetActive = true
             repCount = 0
             lastCueText = null
             highlightJoints = emptySet()
+            bleHub.setCompanionMode(BleSensorMode.ACTIVE, 18)
             brainClient.startSet(exerciseId = "back_squat", weightKg = 100.0, targetReps = 5)
         }
     }
 
     override fun onDestroy() {
         poseSource?.stop()
+        bleHub.disconnect()
         brainClient.disconnect()
         audioCues.shutdown()
         super.onDestroy()

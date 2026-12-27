@@ -33,6 +33,7 @@ android {
 
 dependencies {
     implementation(project(":core-protocol"))
+    implementation(project(":core-ble"))
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
