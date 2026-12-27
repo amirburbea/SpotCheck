@@ -116,6 +116,7 @@
           <mat-form-field appearance="outline" class="field-type">
             <mat-label>Equipment type</mat-label>
             <mat-select
+              panelWidth=""
               [formField]="addEqForm.equipmentType"
               (selectionChange)="onAddEquipmentTypeSelected($event.value)"
               [matTooltip]="equipmentDisplayName(addEqModel().equipmentType)"
@@ -193,6 +194,7 @@
                 <mat-form-field appearance="outline" class="field-type">
                   <mat-label>Type</mat-label>
                   <mat-select
+                    panelWidth=""
                     [formField]="editEqForm.equipmentType"
                     [matTooltip]="equipmentDisplayName(editEqModel().equipmentType)"
                   >

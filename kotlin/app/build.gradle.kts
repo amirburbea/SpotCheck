@@ -79,5 +79,4 @@ dependencies {
     implementation(libs.androidx.biometric)
     implementation(libs.appauth)
     implementation(libs.androidx.webkit)
-    implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
 }

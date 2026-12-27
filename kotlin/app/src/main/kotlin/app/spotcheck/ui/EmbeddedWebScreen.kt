@@ -2,7 +2,6 @@ package app.spotcheck.ui
 
 import android.annotation.SuppressLint
 import android.net.Uri
-import android.view.ViewGroup
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -30,7 +29,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.launch
@@ -107,21 +105,9 @@ fun EmbeddedWebScreen(
                 .weight(1f)
                 .fillMaxWidth(),
             factory = { ctx ->
-                val swipeLayout = SwipeRefreshLayout(ctx).apply {
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                    )
-                }
-
-                val webView = WebView(ctx).apply {
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                    )
+                WebView(ctx).apply {
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
-                    settings.databaseEnabled = true
 
                     webViewClient = object : WebViewClient() {
                         override fun shouldOverrideUrlLoading(
@@ -134,10 +120,6 @@ fun EmbeddedWebScreen(
                                 reqUri.port == parsedBase.port
                             // Block navigation off the trusted SpotCheck Web origin
                             return !sameHost
-                        }
-
-                        override fun onPageFinished(view: WebView?, url: String?) {
-                            swipeLayout.isRefreshing = false
                         }
                     }
 
@@ -172,14 +154,9 @@ fun EmbeddedWebScreen(
                         }
                     }
 
+                    webViewRef = this
                     loadUrl(fullUrl)
                 }
-
-                webViewRef = webView
-                swipeLayout.setOnChildScrollUpCallback { _, _ -> webView.scrollY > 0 }
-                swipeLayout.setOnRefreshListener { webView.reload() }
-                swipeLayout.addView(webView)
-                swipeLayout
             },
         )
     }
