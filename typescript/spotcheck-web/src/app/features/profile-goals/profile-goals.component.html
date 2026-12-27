@@ -47,8 +47,10 @@
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Default workout duration</mat-label>
           <mat-select
+            #durationSelect="matSelect"
             [formField]="profileForm.defaultDurationMin"
             [matTooltip]="profileModel().defaultDurationMin ? profileModel().defaultDurationMin + ' min' : 'Open'"
+            [matTooltipDisabled]="durationSelect.panelOpen"
           >
             @for (opt of durationOptions; track opt.label) {
               <mat-option [value]="opt.value" [matTooltip]="opt.label" matTooltipPosition="right">
@@ -61,8 +63,10 @@
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Default weight unit</mat-label>
           <mat-select
+            #unitSelect="matSelect"
             [formField]="profileForm.defaultWeightUnit"
             [matTooltip]="profileModel().defaultWeightUnit === 'lb' ? 'Pounds (lb)' : 'Kilograms (kg)'"
+            [matTooltipDisabled]="unitSelect.panelOpen"
           >
             <mat-option value="lb" matTooltip="Pounds (lb)" matTooltipPosition="right">lb</mat-option>
             <mat-option value="kg" matTooltip="Kilograms (kg)" matTooltipPosition="right">kg</mat-option>

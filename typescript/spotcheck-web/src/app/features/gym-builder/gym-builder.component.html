@@ -116,10 +116,12 @@
           <mat-form-field appearance="outline" class="field-type">
             <mat-label>Equipment type</mat-label>
             <mat-select
+              #addEqTypeSelect="matSelect"
               panelWidth=""
               [formField]="addEqForm.equipmentType"
               (selectionChange)="onAddEquipmentTypeSelected($event.value)"
               [matTooltip]="equipmentDisplayName(addEqModel().equipmentType)"
+              [matTooltipDisabled]="addEqTypeSelect.panelOpen"
             >
               @for (opt of catalog; track opt.slug) {
                 <mat-option [value]="opt.slug" [matTooltip]="opt.displayName" matTooltipPosition="right">
@@ -146,8 +148,10 @@
           <mat-form-field appearance="outline" class="field-unit">
             <mat-label>Unit</mat-label>
             <mat-select
+              #addUnitSelect="matSelect"
               [formField]="addEqForm.unit"
               [matTooltip]="addEqModel().unit === 'lb' ? 'Pounds (lb)' : 'Kilograms (kg)'"
+              [matTooltipDisabled]="addUnitSelect.panelOpen"
             >
               <mat-option value="lb" matTooltip="Pounds (lb)" matTooltipPosition="right">lb</mat-option>
               <mat-option value="kg" matTooltip="Kilograms (kg)" matTooltipPosition="right">kg</mat-option>
@@ -194,9 +198,11 @@
                 <mat-form-field appearance="outline" class="field-type">
                   <mat-label>Type</mat-label>
                   <mat-select
+                    #editEqTypeSelect="matSelect"
                     panelWidth=""
                     [formField]="editEqForm.equipmentType"
                     [matTooltip]="equipmentDisplayName(editEqModel().equipmentType)"
+                    [matTooltipDisabled]="editEqTypeSelect.panelOpen"
                   >
                     @for (opt of catalog; track opt.slug) {
                       <mat-option [value]="opt.slug" [matTooltip]="opt.displayName" matTooltipPosition="right">
