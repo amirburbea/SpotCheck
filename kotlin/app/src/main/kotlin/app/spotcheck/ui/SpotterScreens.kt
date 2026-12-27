@@ -580,8 +580,8 @@ fun UpNextScreen(
                 .height(52.dp),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = AccentGreen,
-                contentColor = Color.Black,
+                containerColor = HunterButton,
+                contentColor = Color.White,
             ),
         ) {
             Text(
@@ -782,8 +782,8 @@ fun CameraAlignmentScreen(
                     .height(52.dp),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = AccentGreen,
-                    contentColor = Color.Black,
+                    containerColor = HunterButton,
+                    contentColor = Color.White,
                 ),
             ) {
                 Text(
@@ -1158,8 +1158,8 @@ fun RestAndCoachScreen(
                     .height(52.dp),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = AccentGreen,
-                    contentColor = Color.Black,
+                    containerColor = HunterButton,
+                    contentColor = Color.White,
                 ),
             ) {
                 Text(

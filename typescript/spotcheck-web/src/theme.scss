@@ -14,4 +14,17 @@ html {
     ),
     density: -2,
   ));
+
+  /* Match Android's crisp Google/Cobalt Blue across Light and Dark modes */
+  --mat-sys-primary: light-dark(#1a73e8, #2563eb);
+  --mat-sys-on-primary: #ffffff;
+  --mat-sys-primary-container: light-dark(#e8f0fe, #142238);
+  --mat-sys-on-primary-container: light-dark(#1a73e8, #60a5fa);
+  --mat-sys-secondary-container: light-dark(#e8f0fe, #142238);
+  --mat-sys-on-secondary-container: light-dark(#1a73e8, #60a5fa);
+  --mat-sys-surface: light-dark(#ffffff, #12171d);
+  --mat-sys-on-surface: light-dark(#111827, #f2f6fa);
+  --mat-sys-on-surface-variant: light-dark(#5a6675, #94a3b8);
+  --mat-sys-outline: light-dark(#d5dee8, #263140);
+  --mat-sys-outline-variant: light-dark(#d5dee8, #263140);
 }
