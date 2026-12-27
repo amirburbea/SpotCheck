@@ -2,6 +2,7 @@ package app.spotcheck.ui
 
 import android.annotation.SuppressLint
 import android.net.Uri
+import android.view.ViewGroup
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -18,13 +19,18 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.launch
@@ -53,6 +59,7 @@ fun EmbeddedWebScreen(
 ) {
     val c = SpotCheckPalette.colors
     val scope = rememberCoroutineScope()
+    var webViewRef by remember { mutableStateOf<WebView?>(null) }
     val fullUrl = "${baseUrl.trimEnd('/')}/${path.trimStart('/')}"
     val parsedBase = Uri.parse(baseUrl)
     val trustedOrigin = buildString {
@@ -89,8 +96,8 @@ fun EmbeddedWebScreen(
                 fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold,
             )
-            TextButton(onClick = onClose) {
-                Text("Done", color = c.muted, fontFamily = GoogleSansText)
+            TextButton(onClick = { webViewRef?.reload() }) {
+                Text("Reload", color = c.muted, fontFamily = GoogleSansText)
             }
         }
         HorizontalDivider(color = c.border)
@@ -100,7 +107,18 @@ fun EmbeddedWebScreen(
                 .weight(1f)
                 .fillMaxWidth(),
             factory = { ctx ->
-                WebView(ctx).apply {
+                val swipeLayout = SwipeRefreshLayout(ctx).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
+                }
+
+                val webView = WebView(ctx).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.databaseEnabled = true
@@ -116,6 +134,10 @@ fun EmbeddedWebScreen(
                                 reqUri.port == parsedBase.port
                             // Block navigation off the trusted SpotCheck Web origin
                             return !sameHost
+                        }
+
+                        override fun onPageFinished(view: WebView?, url: String?) {
+                            swipeLayout.isRefreshing = false
                         }
                     }
 
@@ -152,6 +174,12 @@ fun EmbeddedWebScreen(
 
                     loadUrl(fullUrl)
                 }
+
+                webViewRef = webView
+                swipeLayout.setOnChildScrollUpCallback { _, _ -> webView.scrollY > 0 }
+                swipeLayout.setOnRefreshListener { webView.reload() }
+                swipeLayout.addView(webView)
+                swipeLayout
             },
         )
     }
