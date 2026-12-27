@@ -150,15 +150,16 @@ select:user-valid {
 
 /* Clean, unclipped snackbars across desktop and embedded mobile WebView */
 .mat-mdc-snack-bar-container {
-  --mat-snack-bar-container-color: light-dark(#1e293b, #1e293b);
-  --mat-snack-bar-supporting-text-color: #f2f6fa;
-  --mat-snack-bar-button-color: #60a5fa;
+  --mat-snack-bar-container-color: light-dark(#ffffff, #1e293b);
+  --mat-snack-bar-supporting-text-color: light-dark(#111827, #f2f6fa);
+  --mat-snack-bar-button-color: light-dark(#1a73e8, #60a5fa);
   margin-bottom: max(18px, env(safe-area-inset-bottom)) !important;
 }
 
 .mat-mdc-snack-bar-container .mdc-snackbar__surface {
   border-radius: 12px !important;
-  border: 1px solid light-dark(#334155, #334155);
+  border: 1px solid light-dark(#d5dee8, #334155);
+  box-shadow: 0 6px 20px light-dark(rgba(15, 23, 42, 0.14), rgba(0, 0, 0, 0.45)) !important;
   min-height: 48px !important;
   height: auto !important;
   padding: 2px 8px !important;
@@ -175,10 +176,10 @@ select:user-valid {
   white-space: normal !important;
 }
 
-/* Clean, unclipped tooltips matching our slate theme */
+/* Clean, unclipped tooltips matching Light and Dark themes */
 .mat-mdc-tooltip {
-  --mat-tooltip-container-color: #1e293b;
-  --mat-tooltip-supporting-text-color: #f2f6fa;
+  --mat-tooltip-container-color: light-dark(#ffffff, #1e293b);
+  --mat-tooltip-supporting-text-color: light-dark(#111827, #f2f6fa);
 }
 
 .mat-mdc-tooltip .mdc-tooltip__surface {
@@ -189,6 +190,7 @@ select:user-valid {
   white-space: normal !important;
   line-height: 1.35 !important;
   padding: 6px 10px !important;
-  border: 1px solid #334155;
+  border: 1px solid light-dark(#d5dee8, #334155);
+  box-shadow: 0 4px 14px light-dark(rgba(15, 23, 42, 0.12), rgba(0, 0, 0, 0.4));
   border-radius: 8px !important;
 }
