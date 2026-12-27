@@ -13,6 +13,7 @@ export class AccountApiService {
   private readonly auth = inject(LocalAuthTokenService);
 
   readonly mode = signal<ApiConnectionMode>('live');
+  readonly currentProfile = signal<AccountProfile | null>(null);
 
   private headers(): HttpHeaders {
     return new HttpHeaders({
@@ -26,13 +27,17 @@ export class AccountApiService {
         this.http.get<AccountProfile>('/api/account/me', { headers: this.headers() }),
       );
       this.mode.set('live');
-      return {
+      const profile: AccountProfile = {
         ...raw,
         preferences: this.mergeDefaults(raw.preferences),
       };
+      this.currentProfile.set(profile);
+      return profile;
     } catch {
       this.mode.set('preview');
-      return this.loadPreviewProfile();
+      const preview = this.loadPreviewProfile();
+      this.currentProfile.set(preview);
+      return preview;
     }
   }
 
@@ -51,10 +56,12 @@ export class AccountApiService {
             { headers: this.headers() },
           ),
         );
-        return {
+        const profile: AccountProfile = {
           ...updated,
           preferences: this.mergeDefaults(updated.preferences),
         };
+        this.currentProfile.set(profile);
+        return profile;
       } catch {
         this.mode.set('preview');
       }
@@ -71,6 +78,7 @@ export class AccountApiService {
     } catch {
       // Ignore storage restrictions
     }
+    this.currentProfile.set(saved);
     return saved;
   }
 

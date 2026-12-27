@@ -33,6 +33,7 @@ export interface AccountProfile {
   accountId: string;
   oidcIdentity: string;
   preferredName: string | null;
+  avatarUrl?: string | null;
   preferences: UserPreferences;
 }
 

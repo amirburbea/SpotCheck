@@ -7,7 +7,6 @@
 
     <nav class="nav-links" aria-label="Primary">
       <a routerLink="/gyms" routerLinkActive="active" class="nav-link">Gyms</a>
-      <a routerLink="/profile" routerLinkActive="active" class="nav-link">Profile &amp; Goals</a>
     </nav>
   </div>
 
@@ -35,6 +34,34 @@
         <mat-icon fontSet="material-symbols-outlined">dark_mode</mat-icon>
         <span>Dark{{ colorScheme() === 'dark' ? ' ✓' : '' }}</span>
       </button>
+    </mat-menu>
+
+    <button
+      type="button"
+      class="avatar-btn"
+      [matMenuTriggerFor]="accountMenu"
+      [matTooltip]="displayName()"
+      [attr.aria-label]="'Account menu for ' + displayName()"
+    >
+      @if (avatarUrl(); as url) {
+        <img [src]="url" alt="" class="avatar-img" width="32" height="32" />
+      } @else {
+        <span class="avatar-initial" aria-hidden="true">{{ avatarInitial() }}</span>
+      }
+    </button>
+
+    <mat-menu #accountMenu="matMenu">
+      <div class="account-menu-header">
+        <div class="account-menu-name">{{ displayName() }}</div>
+        @if (oidcIdentity() && oidcIdentity() !== displayName()) {
+          <div class="account-menu-sub">{{ oidcIdentity() }}</div>
+        }
+      </div>
+      <mat-divider />
+      <a mat-menu-item routerLink="/profile">
+        <mat-icon fontSet="material-symbols-outlined">tune</mat-icon>
+        <span>Profile &amp; Goals</span>
+      </a>
     </mat-menu>
   </div>
 </mat-toolbar>

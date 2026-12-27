@@ -1,10 +1,12 @@
-import { Component, OnInit, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDividerModule } from '@angular/material/divider';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { AccountApiService } from './core/account-api.service';
 
 type ColorSchemePref = 'system' | 'light' | 'dark';
 
@@ -12,6 +14,7 @@ type ColorSchemePref = 'system' | 'light' | 'dark';
   selector: 'app-root',
   imports: [
     MatButtonModule,
+    MatDividerModule,
     MatIconModule,
     MatMenuModule,
     MatToolbarModule,
@@ -24,10 +27,28 @@ type ColorSchemePref = 'system' | 'light' | 'dark';
   styleUrl: './app.css',
 })
 export class App implements OnInit {
+  private readonly accountApi = inject(AccountApiService);
+
   readonly colorScheme = signal<ColorSchemePref>('system');
+  readonly profile = this.accountApi.currentProfile;
+
+  readonly displayName = computed(() => {
+    const p = this.profile();
+    return p?.preferredName?.trim() || p?.oidcIdentity || 'Athlete';
+  });
+
+  readonly oidcIdentity = computed(() => this.profile()?.oidcIdentity ?? '');
+
+  readonly avatarUrl = computed(() => this.profile()?.avatarUrl || null);
+
+  readonly avatarInitial = computed(() => {
+    const label = this.displayName().trim();
+    return label.length > 0 ? label[0].toUpperCase() : 'A';
+  });
 
   ngOnInit(): void {
     this.restoreColorScheme();
+    void this.accountApi.getProfile();
   }
 
   setColorScheme(pref: ColorSchemePref): void {
