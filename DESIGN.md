@@ -13,13 +13,24 @@
 
 ---
 
-## 2. Target Hardware & Deployment Topology
+## 2. Critical User Journeys (CUJs)
+
+1. **CUJ 1 — Onboarding & Gym Setup (WebUI or Phone):** OIDC sign-in (with BiometricPrompt refresh-token save on Android), configure **Goal & Coaching Profile** (goals, injuries/mobility overrides, coaching tone, default duration), and add a shared `'hub'` or `'private'` gym + its machines in the Gymnasium Editor.
+2. **CUJ 2 — Walk Into Gym & Start (~10 s):** Open `SpotCheck` → biometric unlock → auto-selects gym via WiFi SSID / one-shot GPS (or *"Pin GPS here?"* for WebUI-created gyms) → optional 1-tap duration chip (`30m / 45m / 60m ✓ / 90m / 2h / Open`) → pick planned day **or 1-tap Freestyle / One-Off session** → optional spare phone in **Companion Mode** (`+ Cam 2` over BTLE) → unfold into **Rear Display Mode** → **Start Workout**.
+3. **CUJ 3 — Machine Setup, Alignment & Spontaneous One-Off Lifts (~5 s):** Coach proposes the next lift using *available* equipment at that gym. 1-tap **Out of Order** (persists for everyone on the hub) or **In Use** (session-only swap). At any time (via Push-to-Talk *"I want to do pull-ups next"* or **+ Pick Exercise**), the lifter can insert a **one-off / ad-hoc exercise** off-agenda; if it's in `exercises/*.json` it gets full form tracking, otherwise it degrades cleanly to freeform weight/rep logging, and Qwen4 reconciles the remaining time budget (e.g., offering to drop an overlapping lift). Prop tripod(s) → **Alignment Mode** shows dual wireframe safe-zones + tripod level + auto `front`/`side` tagging + optional headphone cues until green.
+4. **CUJ 4 — Live Set:** Click BT remote / **Start Set** → Companion wakes (`ACTIVE` @ 18 fps) → Spotify/YT Music keeps playing → deterministic rep count + short ducked cues (*"Knees out"*, *"Deeper"*) + wireframe joint highlights (zero video). Network blips suppress stale (>1.5 s) cues and never jam Audio Focus.
+5. **CUJ 5 — Between-Set Rest, Pacing & Conversational Coaching:** Click BT remote / **End Set** → Companion sleeps (`IDLE` @ 0 fps) → set/reps commit to Postgres 18 → brief paused-music debrief + adaptive rest timer (handles early starts, long rests, concentric fatigue, and time-budget tweaks). Long-press BT remote or tap Push-to-Talk for Q&A or mid-workout pivots.
+6. **CUJ 6 — Post-Workout Review & Dashboards (WebUI):** Open responsive web UI on laptop/phone → view session summary, progressive overload, depth/ROM & symmetry trends over time (Postgres 18 temporal queries), and edit gyms/equipment or training blocks.
+
+---
+
+## 3. Target Hardware & Deployment Topology
 
 | Role | Hardware / OS | Responsibilities |
 |---|---|---|
 | **Brain (Production)** | Headless Debian Linux · Ryzen 7 5700X3D · 32 GB DDR4-3600 · RTX 3060 Ti (8 GB VRAM) · WD Black SN750 NVMe | `SpotCheck.Brain` (.NET 11), PostgreSQL 18, `llama-server` (`Qwen4-35B-A3B` split across 8 GB VRAM + 32 GB RAM + NVMe mmap), CPU `faster-whisper` (STT) + `Piper` (TTS) |
-| **Primary App (`SpotCheck.apk`)** | Pixel 10 Pro Fold (Android 17; `minSdk = 34`) | Hub/gateway to Brain over Tailscale `wss://` (WiFi or cellular), Rear Display Mode (rear 1x camera + wireframe on outer OLED screen), BTLE central for companion sensors, BT headphones (Audio Focus `DUCK`/`PAUSE` with Spotify/YT Music), optional BT shutter remote (`onKeyDown`), one-shot GPS / WiFi SSID gym auto-select |
-| **Companion App (`SpotCheckCompanion.apk`)** | Spare Pixel 5 (Android 14 / API 34; no SIM, no WiFi, no OIDC) | Silent headless-style sensor node, pure `#000000` OLED HUD (FPS, BLE rate, lock state, battery/temp), MediaPipe Lite @ `640×480` / 15–20 fps, sleeps (`IDLE`) between sets |
+| **Spotter Mode (`SpotCheck.apk`)** | Pixel 10 Pro Fold (Android 17; `minSdk = 34`) | Hub/gateway to Brain over Tailscale `wss://` (WiFi or cellular), Rear Display Mode (rear 1x camera + gym-mirrored wireframe on outer OLED screen), BTLE central for `0..N` companions, BT headphones (Audio Focus `DUCK`/`PAUSE` with Spotify/YT Music), optional BT shutter remote (`onKeyDown`), one-shot GPS / WiFi SSID gym auto-select |
+| **Companion Mode (`SpotCheck.apk`)** | Spare Pixel 5 (Android 14 / API 34; no SIM, no WiFi, no OIDC) | Silent headless-style sensor node, pure `#000000` OLED HUD (Bluetooth status, Mode, FPS, Tracking, Upload KB/s, Battery/Temp), MediaPipe Lite @ `480×360` / 15–20 fps, sleeps (`IDLE · 0 fps`) between sets |
 | **Daily Development** | Windows laptop (`D:\SpotCheck` on ReFS Dev Drive) | `.NET 11 SDK (11.0.101)`, Android Studio (`D:\Android\Sdk`, API 34 + API 37), Docker Desktop (local PostgreSQL 18), pointing at Debian `llama-server` or mock responder |
 
 ```mermaid
@@ -34,13 +45,14 @@ flowchart LR
 
 ---
 
-## 3. UI Strategy: Native vs. Responsive Web
+## 4. UI Strategy: Native vs. Responsive Web
 
 * **Native Android (Kotlin + Jetpack Compose, `minSdk = 34`):**
   * Live workout screen (wireframe `Canvas`, safe-zone framing border, joint-angle color highlights, Rear Display Mode via Jetpack WindowManager `WindowAreaController.transferActivityToWindowArea`).
   * 1-tap mid-workout controls (`Out of Order`, `In Use Right Now`, exercise swap, weight nudge, push-to-talk).
-  * BTLE sensor pairing and the entire `SpotCheck Companion` OLED status app.
+  * BTLE sensor pairing and the silent `#000000` OLED companion telemetry screen.
   * BT shutter remote key interception (`KEYCODE_VOLUME_UP/DOWN` consumed in `onKeyDown` so music volume isn't affected).
+  * **Packaging (Unified Single APK):** One unified **`SpotCheck.apk`** with a clean 2-card first-launch picker (**Spotter Mode** vs. **Companion Mode**), remembered per device in local preferences so the Pixel 10 Pro Fold boots straight into Spotter Mode and spare phones boot straight into Companion Mode (`#000000` OLED + `pose_landmarker_lite.task` + BTLE-only with zero OIDC/WiFi/TTS overhead). Both modes expose a standard Android **hamburger menu (`☰`) slide-out `ModalNavigationDrawer`** for switching modes, managing `0..N` BTLE companions (`+ Add Companion` with 10 s scan timeout + per-companion `✕` force-disconnect), Brain URL/settings, gyms, and sign-out. Spotter Mode uses a dedicated `Column` layout (`Top HUD` → `weight(1f)` wireframe canvas → `Bottom Reps & 3-button row`) for consistent framing across folded, unfolded, and slab screens.
 * **Responsive Web UI (`typescript/`, later phase — gRPC-Web / Connect over `.proto`):**
   * Long-term progress dashboards & charts over PostgreSQL 18 temporal history (volume, e1RM, depth, tempo, symmetry).
   * **Gymnasium Editor** (bulk-adding/editing gyms and equipment on desktop/laptop or mobile browser).
@@ -49,7 +61,7 @@ flowchart LR
 
 ---
 
-## 4. Wire Protocol & Cross-Language Parity
+## 5. Wire Protocol & Cross-Language Parity
 
 Full wire specification lives in [`PROTOCOL.md`](PROTOCOL.md).
 
@@ -70,7 +82,7 @@ Full wire specification lives in [`PROTOCOL.md`](PROTOCOL.md).
 
 ---
 
-## 5. Authentication & Multi-User Isolation
+## 6. Authentication & Multi-User Isolation
 
 * **Production Auth:** Provider-neutral OIDC/JWT validation configured via `authentication.providers` JSON (compatible with OCI IAM Free Tier, Keycloak, Google, Okta). Validated JWT `sub` maps to `account.account_id`.
   * **Biometric-protected refresh token (Android):** After initial OIDC PKCE sign-in, offer to store the `refresh_token` encrypted via **Android Keystore (AES-256-GCM)** behind **`BiometricPrompt`** (`BIOMETRIC_STRONG | DEVICE_CREDENTIAL`, mirroring Windows DPAPI/Hello). Unlock once on cold start into in-memory `AuthSession` so the 50-minute proactive refresh during a workout stays completely silent.
@@ -81,7 +93,7 @@ Full wire specification lives in [`PROTOCOL.md`](PROTOCOL.md).
 
 ---
 
-## 6. Computer Vision, Multi-Person Locking & Camera Fusion
+## 7. Computer Vision, Multi-Person Locking & Camera Fusion
 
 * **On-Device Pose (Android `:core-pose`):**
   * MediaPipe Pose Landmarker (`Full` on Pixel 10 Pro Fold, `Lite` @ `640×480` / 15–20 fps on Pixel 5) with `numPoses = 2..3`.
@@ -92,17 +104,17 @@ Full wire specification lives in [`PROTOCOL.md`](PROTOCOL.md).
 
 ---
 
-## 7. Clock Synchronization (2-Hop Monotonic Model)
+## 8. Clock Synchronization (2-Hop Monotonic Model)
 
 Routing `SpotCheck Companion` phones through the primary `SpotCheck` phone over local BTLE simplifies multi-camera timing so the Brain only ever sees **one unified monotonic session clock**:
 
 * **Capture-time monotonic stamping:** Every phone stamps `PoseFrame`s using `SystemClock.elapsedRealtime()` at **CameraX image capture time** (never wall-clock `currentTimeMillis()`, and never post-inference—canceling out the ~20–25 ms inference-time gap between Pixel 5 and Pixel 10 Pro Fold).
-* **Hop 1 — Companion ↔ Primary (BTLE):** On BLE connect and every ~5 minutes (crystal drift compensation), Primary runs 5 quick `BleClockPing`/`BleClockPong` exchanges and selects the **minimum-RTT** sample to compute `bleOffsetMs`. Primary rewrites each incoming Companion `PoseFrame.tsDeltaMs` into Primary's session-relative timeline before forwarding to the Brain, aligning all `N` cameras within **~5–15 ms**.
+* **Hop 1 — Companion ↔ Primary (BTLE) + Liveness Watchdog:** On BLE connect, Primary runs 5 quick `BleClockPing`/`BleClockPong` exchanges and selects the **minimum-RTT** sample to compute `bleOffsetMs`, then sends a **10-second heartbeat ping** on `CLOCK_SYNC_RW` (providing continuous drift correction + liveness with zero extra packet types). Both sides enforce a **25-second silence timeout**: Primary drops unresponsive companions from `connectedPeers`, and Companion passively resets to `IDLE · 0 fps` + `Ready to pair` if the hub crashes or goes out of range. Primary rewrites each incoming Companion `PoseFrame.tsDeltaMs` into Primary's session-relative timeline before forwarding to the Brain, aligning all `N` cameras within **~5–15 ms**.
 * **Hop 2 — Primary ↔ Brain (`wss://`):** Uses `ClockSyncPing (3)` / `ClockSyncPong (105)` (best-of-3 minimum RTT) on connect and reconnect to anchor `session_start_epoch_ms + tsDeltaMs` onto PostgreSQL 18 `tstzrange` columns.
 
 ---
 
-## 8. Camera Alignment & Machine-Change UX
+## 9. Camera Alignment & Machine-Change UX
 
 Moving between machines (5–8× per workout) must take **~5 seconds** without ever displaying raw video:
 
@@ -113,7 +125,7 @@ Moving between machines (5–8× per workout) must take **~5 seconds** without e
 
 ---
 
-## 9. User Goals, Coaching Profiles & Tracking Modes
+## 10. User Goals, Coaching Profiles & Tracking Modes
 
 SpotCheck never assumes goals based on gender or demographics. Every lifter explicitly configures a **Goal & Coaching Profile** (via the WebUI or a conversational onboarding flow with Qwen4), stored as account defaults on `account.preferences` and overridable per **`training_block.goal_profile`** so dashboards can correlate performance trends with each training phase:
 
@@ -131,7 +143,7 @@ To support cardio- and mobility-heavy goals without awkward workarounds, every `
 
 ---
 
-## 10. Workout Pacing, Rest Timers & Fatigue Adaptation
+## 11. Workout Pacing, Rest Timers & Fatigue Adaptation
 
 SpotCheck uses **deterministic baselines + Qwen4 adaptation** so pacing feels like a real coach, never a nagging stopwatch:
 
@@ -149,14 +161,14 @@ SpotCheck uses **deterministic baselines + Qwen4 adaptation** so pacing feels li
 
 ---
 
-## 11. Data-Driven Exercise Engine & Hot Reload
+## 12. Data-Driven Exercise Engine & Hot Reload
 
 * Exercises live in [`exercises/*.json`](exercises/) (e.g., `back_squat.json`) defining `requiredEquipment`, `substituteGroup`, `requiredJoints`, geometric `metrics` (`angle3pt`, `angleToVertical`, `lateralOffset`, `symmetryDelta`), `repCycle` (`driver`, `topThreshold`, `bottomThreshold`, `debounceFrames`, `minRepDurationMs`), and phase-aware `formRules` (`preferredAngle`, `cooldownMs`, `audioFocus`, `highlightJoints`).
 * **`ExerciseCatalogWatcher`** (`IHostedService`) watches `exercises/*.json` with a **400 ms debounce**, brief `IOException` retry, atomic `Volatile` swap, and last-known-good preservation on invalid JSON. In-flight sets keep their snapshot; updated rules take effect on the next `StartSetRequest`.
 
 ---
 
-## 12. Database Schema (PostgreSQL 18 Temporal Model)
+## 13. Database Schema (PostgreSQL 18 Temporal Model)
 
 Defined in [`db/001_initial_schema.sql`](db/001_initial_schema.sql). All table names are **singular** (`account`, `gym`, `account_gym`, `equipment_type`, `gym_equipment`, `training_block`, `workout_session`, `exercise_set`, `exercise_rep`) using `account_id` consistently.
 
@@ -175,7 +187,7 @@ Defined in [`db/001_initial_schema.sql`](db/001_initial_schema.sql). All table n
 
 ---
 
-## 13. Local LLM & Speech Boundary
+## 14. Local LLM & Speech Boundary
 
 * **LLM (`Qwen4-35B-A3B` via `llama-server`):** Split-memory MoE offload across RTX 3060 Ti (8 GB VRAM for attention/KV cache), 32 GB DDR4 (routed experts), and WD Black SN750 NVMe (`mmap` n-gram embedding table). Accessed over standard local OpenAI-compatible HTTP so models remain trivially swappable.
 * **Guardrail:** Qwen4 never accesses Postgres directly; C# exposes validated structured tools (`get_recent_history`, `update_next_set_weight`, `swap_exercise`, `mark_equipment_status`, `adjust_rule_threshold`).
@@ -193,7 +205,7 @@ Defined in [`db/001_initial_schema.sql`](db/001_initial_schema.sql). All table n
 
 ---
 
-## 14. Network Resilience & Offline Degradation
+## 15. Network Resilience & Offline Degradation
 
 Gym WiFi and cellular connections frequently drop for 2–15 seconds (concrete walls, WiFi ↔ LTE handoffs). SpotCheck handles disconnects across three tiers without losing reps or leaving music stuck:
 
@@ -213,18 +225,20 @@ Gym WiFi and cellular connections frequently drop for 2–15 seconds (concrete w
 
 ---
 
-## 15. Runtime & Engineering Conventions
+## 16. Runtime & Engineering Conventions
 
 * **`.NET 11` Runtime Async:** All C# assemblies opt in via `<Features>$(Features);runtime-async=on</Features>` in `dotnet/Directory.Build.props`.
 * **Line endings:** Strict `LF` across all code/config files (`.cs`, `.csproj`, `.slnx`, `.kt`, `.kts`, `.proto`, `.sql`, `.json`, `.md`, `.yml`) enforced via `.gitattributes` and `.editorconfig`.
 
 ---
 
-## 16. Implementation Roadmap
+## 17. Implementation Roadmap
 
-1. **Completed:** Repo scaffold, `PROTOCOL.md`, Edition 2023 `control.proto` (`EXPLICIT`), 310-byte golden binary parity (C# + Kotlin `:core-protocol`), `CameraFusion`, `RepStateMachine`, `ExerciseCatalogWatcher`, multi-user `/ws` dispatch, PostgreSQL 18 temporal schema verified in Docker.
-2. **Next — Persistence & Gymnasium API (`SpotCheck.Brain`):** Npgsql/EF Core integration for `account`, `gym` (including GPS pinning & Haversine lookup), `gym_equipment`, `workout_session` / `exercise_set` / `exercise_rep`, and stale-session sweeper.
-3. **Next — Android `SpotCheck` (`:core-pose` + `:app`):** CameraX `ImageAnalysis`-only, MediaPipe Pose, multi-person tracker + HSV clothing lock, wireframe Compose `Canvas`, Rear Display Mode, BT shutter remote, Audio Focus, and live `wss://` streaming to Brain.
-4. **Companion Sensor (`:core-ble` + `:app-companion`):** BTLE GATT single-packet 310-byte `PoseFrame` streaming from Pixel 5 to Pixel 10 Pro Fold + `ACTIVE`/`IDLE` power gating.
-5. **AI & Voice (`SpotCheck.Brain` on Debian):** `llama-server` (`Qwen4-35B-A3B`) client + tool calling, CPU `faster-whisper` + `Piper` → Opus 32 kb/s `AudioCueChunk` streaming, OIDC/JWT production auth.
-6. **Responsive Web UI (`typescript/`):** gRPC-Web dashboards, Gymnasium Editor, and training block planner.
+1. **Completed (Alpha Foundation):**
+   * Repo scaffold, `DESIGN.md`, `PROTOCOL.md`, Edition 2023 `control.proto` (`EXPLICIT`), 310-byte golden binary parity (C# + Kotlin `:core-protocol`).
+   * `.NET 11` (`runtime-async=on`) Brain: `CameraFusion`, `RepStateMachine`, `ExerciseCatalogWatcher` (400 ms hot-reload), multi-user `SessionHub`, `SpotCheck.Data` (PostgreSQL 18 `WITHOUT OVERLAPS` + `PERIOD` FKs, shared gyms, GPS Haversine auto-match, `StaleSessionSweeper`), Gymnasium REST API, and swappable `ICoachLlmClient` (local `llama-server` / cloud Gemini / disabled) — 16/16 tests passing.
+   * Unified Android **`SpotCheck.apk`** (`:core-protocol`, `:core-ble`, `:app`) verified live on Pixel 10 Pro Fold + Pixel 5: 2-card Mode Picker, `☰` `ModalNavigationDrawer`, GPU MediaPipe (`full` / `lite`), `ImageAnalysis`-only gym-mirrored wireframe, Rear Display Mode, 1-tap duration chips, BT shutter remote hook, and `0..N` BTLE companion streaming with 10 s / 25 s heartbeat watchdog.
+2. **Next — End-to-End Live Workout & Alignment Mode:** Live dual-camera → Brain → Gemini → Postgres 18 workout run; dual-wireframe Alignment Mode + tripod level check + auto `front`/`side` detection; Push-to-Talk voice recording/STT + Opus 24–32 kb/s `AudioCueChunk` playback.
+3. **Next — Production Auth:** OCI IAM OIDC/JWT validation in `SpotCheck.Brain` + Android PKCE + Keystore `BiometricPrompt` refresh-token unlock.
+4. **Next — Responsive Web UI (`typescript/`):** gRPC-Web dashboards over Postgres 18 temporal history, Gymnasium Editor, and training block planner.
+5. **Next — Local Debian AI Host:** Deploy `SpotCheck.Brain`, PostgreSQL 18, `llama-server` (`Qwen4-35B-A3B`), and CPU `faster-whisper` + `Piper` TTS on the headless Debian server.

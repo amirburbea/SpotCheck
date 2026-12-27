@@ -19,4 +19,3 @@ rootProject.name = "SpotCheck"
 include(":core-protocol")
 include(":core-ble")
 include(":app")
-include(":app-companion")

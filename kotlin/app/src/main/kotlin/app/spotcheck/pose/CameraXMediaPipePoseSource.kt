@@ -73,8 +73,17 @@ class CameraXMediaPipePoseSource(
         stopped = false
         onFrameCallback = onFrame
 
-        synchronized(landmarkerLock) {
-            landmarker = createLandmarker(Delegate.GPU) ?: createLandmarker(Delegate.CPU)
+        // Initialize MediaPipe GPU/CPU graph on background executor so switching modes never blocks the UI thread.
+        analysisExecutor.execute {
+            if (stopped) return@execute
+            val created = createLandmarker(Delegate.GPU) ?: createLandmarker(Delegate.CPU)
+            synchronized(landmarkerLock) {
+                if (stopped) {
+                    runCatching { created?.close() }
+                } else {
+                    landmarker = created
+                }
+            }
         }
 
         val providerFuture = ProcessCameraProvider.getInstance(context)
@@ -121,15 +130,18 @@ class CameraXMediaPipePoseSource(
         imageAnalysis = null
         cameraProvider?.unbindAll()
         cameraProvider = null
-        synchronized(landmarkerLock) {
-            runCatching { landmarker?.close() }
-            landmarker = null
-        }
         onFrameCallback = null
         lockedTorsoX = null
         lockedTorsoY = null
         smoothedImage = null
         _fps.value = 0
+
+        analysisExecutor.execute {
+            synchronized(landmarkerLock) {
+                runCatching { landmarker?.close() }
+                landmarker = null
+            }
+        }
     }
 
     private fun createLandmarker(delegate: Delegate): PoseLandmarker? = runCatching {

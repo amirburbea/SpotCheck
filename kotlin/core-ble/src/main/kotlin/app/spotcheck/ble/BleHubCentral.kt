@@ -18,20 +18,27 @@ import android.os.SystemClock
 import android.util.Log
 import app.spotcheck.protocol.PoseFrame
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
-enum class CompanionLinkState { DISCONNECTED, SCANNING, CONNECTING, CONNECTED }
+enum class CompanionLinkState { DISCONNECTED, SCANNING, CONNECTED }
+
+data class ConnectedCompanionInfo(
+    val address: String,
+    val cameraSlot: Int,
+    val label: String,
+)
 
 /**
- * BTLE Central hub client for SpotCheck (Pixel 10 Pro Fold).
- * Discovers SpotCheck Companion, negotiates MTU 517, runs 5-ping minimum-RTT clock sync,
- * rewrites Companion PoseFrame timestamps into Primary's monotonic session timeline,
- * and sends ACTIVE/IDLE power-gating commands.
+ * Multi-companion BTLE Central hub client for SpotCheck (supports 0..N companion phones).
+ * Includes a 10-second scan timeout, per-companion disconnect, dynamic camera slots (1..N),
+ * MTU 517, 5-ping minimum-RTT clock sync, and ACTIVE/IDLE power-gating broadcast.
  */
 @SuppressLint("MissingPermission")
 class BleHubCentral(
@@ -39,50 +46,75 @@ class BleHubCentral(
     private val scope: CoroutineScope,
     private val sessionStartMonoMs: Long = SystemClock.elapsedRealtime(),
 ) {
+    private class CompanionPeer(
+        val address: String,
+        val cameraSlot: UByte,
+        val label: String,
+        var gatt: BluetoothGatt? = null,
+        var controlChar: BluetoothGattCharacteristic? = null,
+        var clockChar: BluetoothGattCharacteristic? = null,
+        var minRttMs: Long = Long.MAX_VALUE,
+        var clockOffsetMs: Long = 0L,
+        @Volatile var lastSeenMonoMs: Long = SystemClock.elapsedRealtime(),
+        var heartbeatJob: Job? = null,
+    )
+
     private val btManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
+    private val peers = ConcurrentHashMap<String, CompanionPeer>()
+    private val pendingAddresses = ConcurrentHashMap.newKeySet<String>()
 
     private val _linkState = MutableStateFlow(CompanionLinkState.DISCONNECTED)
     val linkState: StateFlow<CompanionLinkState> = _linkState
 
-    private val _companionFrames = MutableSharedFlow<PoseFrame>(extraBufferCapacity = 32)
+    private val _connectedPeers = MutableStateFlow<List<ConnectedCompanionInfo>>(emptyList())
+    val connectedPeers: StateFlow<List<ConnectedCompanionInfo>> = _connectedPeers
+
+    private val _companionFrames = MutableSharedFlow<PoseFrame>(extraBufferCapacity = 64)
     val companionFrames: SharedFlow<PoseFrame> = _companionFrames
 
-    private val _clockOffsetMs = MutableStateFlow(0L)
-    val clockOffsetMs: StateFlow<Long> = _clockOffsetMs
-
-    private var gatt: BluetoothGatt? = null
-    private var controlChar: BluetoothGattCharacteristic? = null
-    private var clockChar: BluetoothGattCharacteristic? = null
-    private var minRttMs: Long = Long.MAX_VALUE
+    @Volatile private var scanning = false
+    private var scanTimeoutJob: Job? = null
 
     private val scanCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
-            Log.d("SpotCheckBle", "Found companion: ${result.device.address} rssi=${result.rssi}")
+            val addr = result.device.address
+            if (peers.containsKey(addr) || !pendingAddresses.add(addr)) return
+
+            Log.d("SpotCheckBle", "Found companion: $addr rssi=${result.rssi}")
             stopScan()
-            _linkState.value = CompanionLinkState.CONNECTING
-            gatt = result.device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+
+            val slot = allocateNextSlot()
+            val label = result.device.name?.takeIf { it.isNotBlank() }
+                ?: "Camera ${slot.toInt() + 1} (${addr.takeLast(5)})"
+            val peer = CompanionPeer(addr, slot, label)
+            peer.gatt = result.device.connectGatt(
+                context,
+                false,
+                buildGattCallback(peer),
+                BluetoothDevice.TRANSPORT_LE,
+            )
         }
 
         override fun onScanFailed(errorCode: Int) {
             Log.w("SpotCheckBle", "BLE scan failed: errorCode=$errorCode")
-            _linkState.value = CompanionLinkState.DISCONNECTED
+            stopScan()
         }
     }
 
-    private val gattCallback = object : BluetoothGattCallback() {
+    private fun buildGattCallback(peer: CompanionPeer) = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
-            Log.d("SpotCheckBle", "onConnectionStateChange status=$status newState=$newState")
+            Log.d("SpotCheckBle", "Peer ${peer.address} slot=${peer.cameraSlot} status=$status newState=$newState")
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> {
-                    minRttMs = Long.MAX_VALUE
+                    peer.minRttMs = Long.MAX_VALUE
                     g.requestMtu(SpotCheckBleContract.REQUESTED_MTU)
                 }
                 BluetoothProfile.STATE_DISCONNECTED -> {
-                    _linkState.value = CompanionLinkState.DISCONNECTED
-                    controlChar = null
-                    clockChar = null
-                    g.close()
-                    gatt = null
+                    peer.heartbeatJob?.cancel()
+                    pendingAddresses.remove(peer.address)
+                    peers.remove(peer.address)
+                    runCatching { g.close() }
+                    refreshState()
                 }
             }
         }
@@ -93,20 +125,26 @@ class BleHubCentral(
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
             val svc = g.getService(SpotCheckBleContract.SERVICE_UUID) ?: return
-            controlChar = svc.getCharacteristic(SpotCheckBleContract.SENSOR_CONTROL_WRITE_UUID)
-            clockChar = svc.getCharacteristic(SpotCheckBleContract.CLOCK_SYNC_RW_UUID)
+            peer.controlChar = svc.getCharacteristic(SpotCheckBleContract.SENSOR_CONTROL_WRITE_UUID)
+            peer.clockChar = svc.getCharacteristic(SpotCheckBleContract.CLOCK_SYNC_RW_UUID)
 
             val poseChar = svc.getCharacteristic(SpotCheckBleContract.POSE_FRAME_NOTIFY_UUID)
             if (poseChar != null) {
                 enableNotify(g, poseChar)
             }
 
-            _linkState.value = CompanionLinkState.CONNECTED
-            scope.launch {
+            peers[peer.address] = peer
+            peer.lastSeenMonoMs = SystemClock.elapsedRealtime()
+            pendingAddresses.remove(peer.address)
+            refreshState()
+
+            peer.heartbeatJob?.cancel()
+            peer.heartbeatJob = scope.launch {
                 delay(250)
-                clockChar?.let { enableNotify(g, it) }
+                peer.clockChar?.let { enableNotify(g, it) }
                 delay(200)
-                runClockSyncBurst()
+                runClockSyncBurst(peer)
+                runHeartbeatLoop(peer)
             }
         }
 
@@ -115,39 +153,41 @@ class BleHubCentral(
             characteristic: BluetoothGattCharacteristic,
             value: ByteArray,
         ) {
+            peer.lastSeenMonoMs = SystemClock.elapsedRealtime()
             when (characteristic.uuid) {
                 SpotCheckBleContract.POSE_FRAME_NOTIFY_UUID -> {
                     if (value.size <= 1) return
                     runCatching {
                         val raw = PoseFrame.decodeBody(value, offset = 1, length = value.size - 1)
-                        // Rewrite Companion monotonic timestamp into Primary's session-relative timeline.
-                        val adjustedTs = (raw.tsDeltaMs - _clockOffsetMs.value.toInt()).coerceAtLeast(0)
-                        raw.copy(cameraSlot = 1u, tsDeltaMs = adjustedTs)
+                        val adjustedTs = (raw.tsDeltaMs - peer.clockOffsetMs.toInt()).coerceAtLeast(0)
+                        raw.copy(cameraSlot = peer.cameraSlot, tsDeltaMs = adjustedTs)
                     }.getOrNull()?.let { _companionFrames.tryEmit(it) }
                 }
                 SpotCheckBleContract.CLOCK_SYNC_RW_UUID -> {
                     val recvMono = SystemClock.elapsedRealtime()
                     val pong = BleClockPong.decode(value) ?: return
                     val rtt = (recvMono - pong.primaryMonoMs).coerceAtLeast(0L)
-                    if (rtt < minRttMs) {
-                        minRttMs = rtt
+                    if (rtt < peer.minRttMs) {
+                        peer.minRttMs = rtt
                         val estimatedPrimaryAtCompanion = pong.primaryMonoMs + (rtt / 2L)
-                        val companionSessionDelta = pong.companionMonoMs - estimatedPrimaryAtCompanion
-                        _clockOffsetMs.value = companionSessionDelta
+                        peer.clockOffsetMs = pong.companionMonoMs - estimatedPrimaryAtCompanion
                     }
                 }
             }
         }
     }
 
-    fun startScanAndConnect() {
+    fun startScanForCompanion(timeoutMs: Long = 10_000L) {
+        if (scanning) return
         val scanner = btManager.adapter?.bluetoothLeScanner
         if (scanner == null) {
             Log.w("SpotCheckBle", "BluetoothLeScanner unavailable (adapter enabled=${btManager.adapter?.isEnabled})")
             return
         }
         Log.d("SpotCheckBle", "Starting BLE scan for ${SpotCheckBleContract.SERVICE_UUID}")
-        _linkState.value = CompanionLinkState.SCANNING
+        scanning = true
+        refreshState()
+
         val filter = ScanFilter.Builder()
             .setServiceUuid(ParcelUuid(SpotCheckBleContract.SERVICE_UUID))
             .build()
@@ -155,26 +195,77 @@ class BleHubCentral(
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
             .build()
         scanner.startScan(listOf(filter), settings, scanCallback)
+
+        scanTimeoutJob?.cancel()
+        scanTimeoutJob = scope.launch {
+            delay(timeoutMs)
+            if (scanning) {
+                Log.d("SpotCheckBle", "BLE scan timed out after ${timeoutMs}ms")
+                stopScan()
+            }
+        }
     }
 
-    fun setCompanionMode(mode: BleSensorMode, targetFps: Int) {
-        val g = gatt ?: return
-        val ch = controlChar ?: return
+    fun setAllCompanionsMode(mode: BleSensorMode, targetFps: Int) {
         val payload = BleSensorControlPacket(mode, targetFps).encode()
-        g.writeCharacteristic(ch, payload, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)
+        for (peer in peers.values) {
+            val g = peer.gatt ?: continue
+            val ch = peer.controlChar ?: continue
+            runCatching {
+                g.writeCharacteristic(ch, payload, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)
+            }
+        }
     }
 
-    fun disconnect() {
+    fun disconnectPeer(address: String) {
+        pendingAddresses.remove(address)
+        val peer = peers.remove(address)
+        if (peer != null) {
+            peer.heartbeatJob?.cancel()
+            runCatching { peer.gatt?.disconnect() }
+            runCatching { peer.gatt?.close() }
+        }
+        refreshState()
+    }
+
+    fun disconnectAll() {
         stopScan()
-        gatt?.close()
-        gatt = null
-        controlChar = null
-        clockChar = null
-        _linkState.value = CompanionLinkState.DISCONNECTED
+        for (peer in peers.values) {
+            peer.heartbeatJob?.cancel()
+            runCatching { peer.gatt?.disconnect() }
+            runCatching { peer.gatt?.close() }
+        }
+        peers.clear()
+        pendingAddresses.clear()
+        refreshState()
     }
 
     private fun stopScan() {
+        scanTimeoutJob?.cancel()
+        scanTimeoutJob = null
+        scanning = false
         runCatching { btManager.adapter?.bluetoothLeScanner?.stopScan(scanCallback) }
+        refreshState()
+    }
+
+    private fun allocateNextSlot(): UByte {
+        val used = peers.values.map { it.cameraSlot.toInt() }.toSet()
+        for (candidate in 1..254) {
+            if (candidate !in used) return candidate.toUByte()
+        }
+        return 1u
+    }
+
+    private fun refreshState() {
+        val list = peers.values
+            .sortedBy { it.cameraSlot.toInt() }
+            .map { ConnectedCompanionInfo(it.address, it.cameraSlot.toInt(), it.label) }
+        _connectedPeers.value = list
+        _linkState.value = when {
+            scanning -> CompanionLinkState.SCANNING
+            list.isNotEmpty() -> CompanionLinkState.CONNECTED
+            else -> CompanionLinkState.DISCONNECTED
+        }
     }
 
     private fun enableNotify(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
@@ -183,13 +274,40 @@ class BleHubCentral(
         g.writeDescriptor(cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
     }
 
-    private suspend fun runClockSyncBurst() {
-        val g = gatt ?: return
-        val ch = clockChar ?: return
+    private suspend fun runClockSyncBurst(peer: CompanionPeer) {
+        val g = peer.gatt ?: return
+        val ch = peer.clockChar ?: return
         for (seq in 1..5) {
             val ping = BleClockPing(seq, SystemClock.elapsedRealtime() - sessionStartMonoMs).encode()
-            g.writeCharacteristic(ch, ping, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
+            runCatching {
+                g.writeCharacteristic(ch, ping, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
+            }
             delay(120)
         }
+    }
+
+    private suspend fun runHeartbeatLoop(peer: CompanionPeer) {
+        var seq = 100
+        while (peers.containsKey(peer.address)) {
+            delay(HEARTBEAT_INTERVAL_MS)
+            val silenceMs = SystemClock.elapsedRealtime() - peer.lastSeenMonoMs
+            if (silenceMs > HEARTBEAT_TIMEOUT_MS) {
+                Log.w("SpotCheckBle", "Companion ${peer.address} timed out after ${silenceMs}ms; disconnecting")
+                disconnectPeer(peer.address)
+                return
+            }
+
+            val g = peer.gatt ?: return
+            val ch = peer.clockChar ?: continue
+            val ping = BleClockPing(seq++, SystemClock.elapsedRealtime() - sessionStartMonoMs).encode()
+            runCatching {
+                g.writeCharacteristic(ch, ping, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
+            }
+        }
+    }
+
+    companion object {
+        private const val HEARTBEAT_INTERVAL_MS = 10_000L
+        private const val HEARTBEAT_TIMEOUT_MS = 25_000L
     }
 }

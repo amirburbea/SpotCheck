@@ -30,10 +30,10 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Low-power silent sensor pose pipeline for Pixel 5 (Android 14).
+ * Low-power silent sensor pose pipeline used when SpotCheck runs in Companion Mode.
  * - ImageAnalysis ONLY (no Preview, no VideoCapture)
- * - Uses Lite pose model @ 480x360 with frame-rate throttling (15-20 fps)
- * - Drops to 0 fps inference automatically during IDLE between sets to save battery & thermals
+ * - Uses Lite pose model @ 480x360 capped at 15-20 fps
+ * - Sleeps at 0 fps inference automatically during IDLE between sets
  */
 class CompanionPosePipeline(
     private val context: Context,
@@ -52,7 +52,7 @@ class CompanionPosePipeline(
 
     @Volatile private var stopped = false
     @Volatile private var mode = BleSensorMode.IDLE
-    @Volatile private var minFrameIntervalMs = 55L // ~18 fps default when ACTIVE
+    @Volatile private var minFrameIntervalMs = 55L
     @Volatile private var lastProcessedMs = 0L
 
     private var landmarker: PoseLandmarker? = null
@@ -74,8 +74,16 @@ class CompanionPosePipeline(
 
     fun start() {
         stopped = false
-        synchronized(lock) {
-            landmarker = createLandmarker(Delegate.GPU) ?: createLandmarker(Delegate.CPU)
+        executor.execute {
+            if (stopped) return@execute
+            val created = createLandmarker(Delegate.GPU) ?: createLandmarker(Delegate.CPU)
+            synchronized(lock) {
+                if (stopped) {
+                    runCatching { created?.close() }
+                } else {
+                    landmarker = created
+                }
+            }
         }
 
         val future = ProcessCameraProvider.getInstance(context)
@@ -110,11 +118,14 @@ class CompanionPosePipeline(
         analysis = null
         provider?.unbindAll()
         provider = null
-        synchronized(lock) {
-            runCatching { landmarker?.close() }
-            landmarker = null
-        }
         _fps.value = 0
+
+        executor.execute {
+            synchronized(lock) {
+                runCatching { landmarker?.close() }
+                landmarker = null
+            }
+        }
     }
 
     private fun createLandmarker(delegate: Delegate): PoseLandmarker? = runCatching {
@@ -202,7 +213,6 @@ class CompanionPosePipeline(
         if (worldLm != null) flags = flags or PoseFrameFlags.HAS_WORLD
         if (poses.size > 1) flags = flags or PoseFrameFlags.MULTI_PERSON
 
-        // Companion stamps monotonic elapsedRealtime (low 31 bits); Hub rewrites via bleOffsetMs.
         val frame = PoseFrame(
             cameraSlot = 1u,
             frameSeq = seq.incrementAndGet().toUInt(),

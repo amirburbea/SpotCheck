@@ -1,6 +1,5 @@
 package app.spotcheck.ui
 
-import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,21 +28,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.spotcheck.ble.CompanionLinkState
 import app.spotcheck.net.ConnectionState
 import app.spotcheck.protocol.PoseFrame
-
-private val GoogleSansText: FontFamily = runCatching {
-    FontFamily(Typeface.create("google-sans-text", Typeface.NORMAL))
-}.getOrDefault(FontFamily.SansSerif)
-
-private val GoogleSansDisplay: FontFamily = runCatching {
-    FontFamily(Typeface.create("google-sans", Typeface.NORMAL))
-}.getOrDefault(FontFamily.SansSerif)
 
 private val SkeletonEdges = listOf(
     11 to 12, // shoulders
@@ -75,53 +64,65 @@ fun SpotCheckScreen(
     isLiveCamera: Boolean,
     lensLabel: String,
     fps: Int,
-    companionLinkState: CompanionLinkState,
+    companionCount: Int,
     selectedDurationMin: Int?,
     rearDisplayAvailable: Boolean,
     rearDisplayActive: Boolean,
+    onOpenMenu: () -> Unit,
     onSelectDuration: (Int?) -> Unit,
     onToggleConnect: () -> Unit,
-    onToggleCompanion: () -> Unit,
     onToggleSet: () -> Unit,
     onToggleRearDisplay: () -> Unit,
 ) {
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        WireframeCanvas(
-            frame = frame,
-            highlightJoints = highlightJoints,
-            modifier = Modifier.fillMaxSize(),
-        )
-
-        // Top privacy & connection HUD
+        // Top privacy & connection HUD with hamburger menu
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "☰",
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    modifier = Modifier
+                        .clickable(onClick = onOpenMenu)
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                )
+                Text(
+                    text = if (isLiveCamera) "Pose only · $lensLabel · ${fps} fps" else "Demo wireframe · No video",
+                    color = Color(0xFF00E676),
+                    fontFamily = GoogleSansText,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .background(Color(0xFF102016), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                )
+            }
             Text(
-                text = if (isLiveCamera) "Pose only · $lensLabel · ${fps} fps" else "Demo wireframe · No video",
-                color = Color(0xFF00E676),
-                fontFamily = GoogleSansText,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier
-                    .background(Color(0xFF102016), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-            )
-            Text(
-                text = when (connectionState) {
-                    ConnectionState.CONNECTED -> "Connected"
-                    ConnectionState.CONNECTING -> "Connecting…"
-                    ConnectionState.RECONNECTING -> "Reconnecting…"
-                    ConnectionState.DISCONNECTED -> "Disconnected"
+                text = buildString {
+                    append(
+                        when (connectionState) {
+                            ConnectionState.CONNECTED -> "Connected"
+                            ConnectionState.CONNECTING -> "Connecting…"
+                            ConnectionState.RECONNECTING -> "Reconnecting…"
+                            ConnectionState.DISCONNECTED -> "Disconnected"
+                        },
+                    )
+                    if (companionCount > 0) append(" · +$companionCount")
                 },
                 color = when (connectionState) {
                     ConnectionState.CONNECTED -> Color(0xFF00E676)
@@ -134,12 +135,20 @@ fun SpotCheckScreen(
             )
         }
 
+        // Dedicated middle wireframe viewport — never overlaps top HUD or bottom Reps/buttons
+        WireframeCanvas(
+            frame = frame,
+            highlightJoints = highlightJoints,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        )
+
         // Bottom live controls & rep counter
         Column(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -211,18 +220,6 @@ fun SpotCheckScreen(
                     )
                 }
 
-                OutlinedButton(onClick = onToggleCompanion) {
-                    Text(
-                        text = when (companionLinkState) {
-                            CompanionLinkState.CONNECTED -> "Cam 2 ✓"
-                            CompanionLinkState.SCANNING, CompanionLinkState.CONNECTING -> "Cam 2…"
-                            CompanionLinkState.DISCONNECTED -> "+ Cam 2"
-                        },
-                        color = if (companionLinkState == CompanionLinkState.CONNECTED) Color(0xFF00E676) else Color.White,
-                        fontFamily = GoogleSansText,
-                    )
-                }
-
                 if (rearDisplayAvailable) {
                     OutlinedButton(onClick = onToggleRearDisplay) {
                         Text(
@@ -244,15 +241,14 @@ private fun WireframeCanvas(
     modifier: Modifier = Modifier,
 ) {
     Canvas(modifier = modifier) {
-        val marginX = size.width * 0.08f
-        val marginY = size.height * 0.12f
+        val inset = 16.dp.toPx()
         val inSafeZone = frame != null && frame.isTargetLocked
 
         // Safe-zone framing guide (replaces raw video preview for alignment)
         drawRect(
             color = if (inSafeZone) Color(0x6600E676) else Color(0x66FFC107),
-            topLeft = Offset(marginX, marginY),
-            size = Size(size.width - marginX * 2f, size.height - marginY * 2f),
+            topLeft = Offset(inset, inset),
+            size = Size(size.width - inset * 2f, size.height - inset * 2f),
             style = Stroke(
                 width = 3f,
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(18f, 12f)),

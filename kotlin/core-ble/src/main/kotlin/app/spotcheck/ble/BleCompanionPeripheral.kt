@@ -17,9 +17,15 @@ import android.bluetooth.le.BluetoothLeAdvertiser
 import android.content.Context
 import android.os.ParcelUuid
 import android.os.SystemClock
+import android.util.Log
 import app.spotcheck.protocol.PoseFrame
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 enum class PeripheralState { STOPPED, ADVERTISING, CONNECTED }
 
@@ -28,7 +34,10 @@ enum class PeripheralState { STOPPED, ADVERTISING, CONNECTED }
  * Streams single-packet 310-byte PoseFrames and responds immediately to monotonic clock-sync pings.
  */
 @SuppressLint("MissingPermission")
-class BleCompanionPeripheral(private val context: Context) {
+class BleCompanionPeripheral(
+    private val context: Context,
+    private val scope: CoroutineScope,
+) {
 
     private val btManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
     private val reusableFrameBuf = ByteArray(PoseFrame.FRAME_SIZE_WITH_WORLD)
@@ -48,6 +57,8 @@ class BleCompanionPeripheral(private val context: Context) {
     private var clockCharacteristic: BluetoothGattCharacteristic? = null
     @Volatile private var connectedHub: BluetoothDevice? = null
     @Volatile private var poseNotificationsEnabled = false
+    @Volatile private var lastHubActivityMonoMs = 0L
+    private var watchdogJob: Job? = null
 
     private var rateWindowStartMs = SystemClock.elapsedRealtime()
     private var rateWindowBytes = 0
@@ -67,15 +78,13 @@ class BleCompanionPeripheral(private val context: Context) {
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> {
                     connectedHub = device
+                    lastHubActivityMonoMs = SystemClock.elapsedRealtime()
                     _state.value = PeripheralState.CONNECTED
+                    startWatchdog()
                 }
                 BluetoothProfile.STATE_DISCONNECTED -> {
                     if (connectedHub?.address == device.address) {
-                        connectedHub = null
-                        poseNotificationsEnabled = false
-                        _control.value = BleSensorControlPacket(BleSensorMode.IDLE, 0)
-                        _bytesPerSec.value = 0
-                        _state.value = PeripheralState.ADVERTISING
+                        clearConnectedHub()
                     }
                 }
             }
@@ -90,6 +99,7 @@ class BleCompanionPeripheral(private val context: Context) {
             offset: Int,
             value: ByteArray,
         ) {
+            lastHubActivityMonoMs = SystemClock.elapsedRealtime()
             if (descriptor.uuid == SpotCheckBleContract.CCCD_UUID &&
                 descriptor.characteristic.uuid == SpotCheckBleContract.POSE_FRAME_NOTIFY_UUID
             ) {
@@ -109,6 +119,7 @@ class BleCompanionPeripheral(private val context: Context) {
             offset: Int,
             value: ByteArray,
         ) {
+            lastHubActivityMonoMs = SystemClock.elapsedRealtime()
             when (characteristic.uuid) {
                 SpotCheckBleContract.SENSOR_CONTROL_WRITE_UUID -> {
                     _control.value = BleSensorControlPacket.decode(value)
@@ -216,14 +227,51 @@ class BleCompanionPeripheral(private val context: Context) {
     }
 
     fun stop() {
+        watchdogJob?.cancel()
+        watchdogJob = null
         runCatching { advertiser?.stopAdvertising(advertiseCallback) }
         advertiser = null
+        // Explicitly cancel active BLE link before closing GATT server so Hub gets instant disconnect.
+        connectedHub?.let { hub -> runCatching { gattServer?.cancelConnection(hub) } }
         runCatching { gattServer?.close() }
         gattServer = null
         connectedHub = null
         poseNotificationsEnabled = false
+        _control.value = BleSensorControlPacket(BleSensorMode.IDLE, 0)
         _state.value = PeripheralState.STOPPED
         _bytesPerSec.value = 0
+    }
+
+    private fun startWatchdog() {
+        watchdogJob?.cancel()
+        watchdogJob = scope.launch {
+            while (isActive && connectedHub != null) {
+                delay(WATCHDOG_CHECK_MS)
+                val silenceMs = SystemClock.elapsedRealtime() - lastHubActivityMonoMs
+                if (silenceMs > HUB_SILENCE_TIMEOUT_MS) {
+                    Log.w("SpotCheckBle", "Hub silent for ${silenceMs}ms; resetting companion to IDLE/advertising")
+                    val stale = connectedHub
+                    clearConnectedHub()
+                    stale?.let { runCatching { gattServer?.cancelConnection(it) } }
+                    return@launch
+                }
+            }
+        }
+    }
+
+    private fun clearConnectedHub() {
+        watchdogJob?.cancel()
+        watchdogJob = null
+        connectedHub = null
+        poseNotificationsEnabled = false
+        _control.value = BleSensorControlPacket(BleSensorMode.IDLE, 0)
+        _bytesPerSec.value = 0
+        if (gattServer != null) _state.value = PeripheralState.ADVERTISING
+    }
+
+    companion object {
+        private const val WATCHDOG_CHECK_MS = 5_000L
+        private const val HUB_SILENCE_TIMEOUT_MS = 25_000L
     }
 
     private fun trackRate(bytes: Int) {
