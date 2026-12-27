@@ -124,7 +124,7 @@
               [matTooltipDisabled]="addEqTypeSelect.panelOpen"
             >
               @for (opt of catalog; track opt.slug) {
-                <mat-option [value]="opt.slug" [matTooltip]="opt.displayName" matTooltipPosition="right">
+                <mat-option [value]="opt.slug" [matTooltip]="opt.displayName" matTooltipPosition="right" matTooltipTouchGestures="off">
                   {{ opt.displayName }}
                 </mat-option>
               }
@@ -153,8 +153,8 @@
               [matTooltip]="addEqModel().unit === 'lb' ? 'Pounds (lb)' : 'Kilograms (kg)'"
               [matTooltipDisabled]="addUnitSelect.panelOpen"
             >
-              <mat-option value="lb" matTooltip="Pounds (lb)" matTooltipPosition="right">lb</mat-option>
-              <mat-option value="kg" matTooltip="Kilograms (kg)" matTooltipPosition="right">kg</mat-option>
+              <mat-option value="lb" matTooltip="Pounds (lb)" matTooltipPosition="right" matTooltipTouchGestures="off">lb</mat-option>
+              <mat-option value="kg" matTooltip="Kilograms (kg)" matTooltipPosition="right" matTooltipTouchGestures="off">kg</mat-option>
             </mat-select>
           </mat-form-field>
 
@@ -205,7 +205,7 @@
                     [matTooltipDisabled]="editEqTypeSelect.panelOpen"
                   >
                     @for (opt of catalog; track opt.slug) {
-                      <mat-option [value]="opt.slug" [matTooltip]="opt.displayName" matTooltipPosition="right">
+                      <mat-option [value]="opt.slug" [matTooltip]="opt.displayName" matTooltipPosition="right" matTooltipTouchGestures="off">
                         {{ opt.displayName }}
                       </mat-option>
                     }
