@@ -19,32 +19,35 @@ public sealed class BrainSessionAndLlmTests
 
     private sealed class StubHttpHandler(HttpStatusCode status, string json) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(status)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            new(status)
             {
                 Content = new StringContent(json, Encoding.UTF8, "application/json"),
-            });
+            };
     }
 
     private sealed class FakeCoachLlm : ICoachLlmClient
     {
         public bool IsEnabled => true;
 
-        public Task<CoachDebriefResponse?> GenerateSetDebriefAsync(CoachDebriefRequest request, CancellationToken ct = default) =>
-            Task.FromResult<CoachDebriefResponse?>(new CoachDebriefResponse($"Solid {request.CompletedReps} reps on {request.ExerciseId}. Take 2 minutes."));
+        public async Task<CoachDebriefResponse?> GenerateSetDebriefAsync(CoachDebriefRequest request, CancellationToken ct = default) =>
+            new($"Solid {request.CompletedReps} reps on {request.ExerciseId}. Take 2 minutes.");
 
-        public Task<string?> AnswerVoiceQueryAsync(string transcript, string sessionContextJson, CancellationToken ct = default) =>
-            Task.FromResult<string?>("Try a goblet squat if the rack is taken.");
+        public async Task<string?> AnswerVoiceQueryAsync(string transcript, string sessionContextJson, CancellationToken ct = default) =>
+            "Try a goblet squat if the rack is taken.";
     }
 
     private static string FindExercisesDir()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        DirectoryInfo? dir = new(AppContext.BaseDirectory);
         while (dir is not null)
         {
             string candidate = Path.Combine(dir.FullName, "exercises");
             if (Directory.Exists(candidate))
+            {
                 return candidate;
+            }
+
             dir = dir.Parent;
         }
         throw new DirectoryNotFoundException("Could not locate exercises directory.");
@@ -52,19 +55,19 @@ public sealed class BrainSessionAndLlmTests
 
     private static PoseFrame BuildSquatPoseFrame(int tsDeltaMs, float kneeAngleDeg)
     {
-        var img = Enumerable.Range(0, PoseFrame.LandmarkCount)
+        ImageLandmark[] img = Enumerable.Range(0, PoseFrame.LandmarkCount)
             .Select(_ => new ImageLandmark(0.5f, 0.5f, 0.95f))
             .ToArray();
 
         float rad = kneeAngleDeg * (MathF.PI / 180f);
         // Hip above knee (0, -0.5, 0); ankle rotated by kneeAngleDeg from hip vector
-        var hipL = new Vector3(-0.15f, -0.5f, 0f);
-        var hipR = new Vector3(0.15f, -0.5f, 0f);
-        var kneeL = new Vector3(-0.15f, 0f, 0f);
-        var kneeR = new Vector3(0.15f, 0f, 0f);
-        var ankleOffset = new Vector3(0f, -0.5f * MathF.Cos(rad), 0.5f * MathF.Sin(rad));
+        Vector3 hipL = new(-0.15f, -0.5f, 0f);
+        Vector3 hipR = new(0.15f, -0.5f, 0f);
+        Vector3 kneeL = new(-0.15f, 0f, 0f);
+        Vector3 kneeR = new(0.15f, 0f, 0f);
+        Vector3 ankleOffset = new(0f, -0.5f * MathF.Cos(rad), 0.5f * MathF.Sin(rad));
 
-        var world = new Vector3[PoseFrame.LandmarkCount];
+        Vector3[] world = new Vector3[PoseFrame.LandmarkCount];
         world[PoseLandmarks.LeftShoulder] = new Vector3(-0.15f, -1.0f, 0f);
         world[PoseLandmarks.RightShoulder] = new Vector3(0.15f, -1.0f, 0f);
         world[PoseLandmarks.LeftHip] = hipL;
@@ -90,24 +93,24 @@ public sealed class BrainSessionAndLlmTests
     [Fact]
     public async Task OpenAiCompatibleCoachClient_ParsesCompletion_AndDegradesOn503()
     {
-        var opts = new CoachLlmOptions { Mode = "local", BaseUrl = "http://localhost:8080/v1", Model = "Qwen4-35B-A3B" };
+        CoachLlmOptions opts = new() { Mode = "local", BaseUrl = "http://localhost:8080/v1", Model = "Qwen4-35B-A3B" };
 
-        using var okHttp = new HttpClient(new StubHttpHandler(
+        using HttpClient okHttp = new(new StubHttpHandler(
             HttpStatusCode.OK,
             """{"choices":[{"message":{"content":"Great depth! Rest 90 seconds."}}]}"""));
-        using var okClient = new OpenAiCompatibleCoachClient(okHttp, opts, NullLogger<OpenAiCompatibleCoachClient>.Instance);
+        using OpenAiCompatibleCoachClient okClient = new(okHttp, opts, NullLogger<OpenAiCompatibleCoachClient>.Instance);
 
         CoachDebriefResponse? ok = await okClient.GenerateSetDebriefAsync(
             new CoachDebriefRequest("back_squat", 100m, 5, 8m, 5, 120, false, [], 45));
         Assert.NotNull(ok);
         Assert.Equal("Great depth! Rest 90 seconds.", ok!.Text);
 
-        using var failHttp = new HttpClient(new StubHttpHandler(HttpStatusCode.ServiceUnavailable, "busy"));
-        using var failClient = new OpenAiCompatibleCoachClient(failHttp, opts, NullLogger<OpenAiCompatibleCoachClient>.Instance);
+        using HttpClient failHttp = new(new StubHttpHandler(HttpStatusCode.ServiceUnavailable, "busy"));
+        using OpenAiCompatibleCoachClient failClient = new(failHttp, opts, NullLogger<OpenAiCompatibleCoachClient>.Instance);
         Assert.Null(await failClient.GenerateSetDebriefAsync(
             new CoachDebriefRequest("back_squat", 100m, 5, 8m, 5, 120, false, [], 45)));
 
-        var disabled = new DisabledCoachClient();
+        DisabledCoachClient disabled = new();
         Assert.False(disabled.IsEnabled);
         Assert.Null(await disabled.GenerateSetDebriefAsync(
             new CoachDebriefRequest("back_squat", 100m, 5, 8m, 5, 120, false, [], 45)));
@@ -117,15 +120,15 @@ public sealed class BrainSessionAndLlmTests
     public async Task ManagedUserSession_FullSetLifecycle_PersistsToPostgres18_AndReturnsDebrief()
     {
         await using NpgsqlDataSource ds = new NpgsqlDataSourceBuilder(ConnStr).Build();
-        var accounts = new PostgresAccountRepository(ds);
-        var workouts = new PostgresWorkoutRepository(ds);
-        var catalog = ExerciseCatalog.LoadFromDirectory(FindExercisesDir());
-        var hub = new SessionHub(catalog, new FakeCoachLlm(), accounts, workouts);
+        PostgresAccountRepository accounts = new(ds);
+        PostgresWorkoutRepository workouts = new(ds);
+        ExerciseCatalog catalog = ExerciseCatalog.LoadFromDirectory(FindExercisesDir());
+        SessionHub hub = new(catalog, new FakeCoachLlm(), accounts, workouts);
 
         Guid accountId = Guid.NewGuid();
         ManagedUserSession session = hub.GetOrCreate(accountId);
 
-        var regReq = new RegisterSessionRequest { CorrelationId = 1 };
+        RegisterSessionRequest regReq = new() { CorrelationId = 1 };
         regReq.Cameras.Add(new CameraInfo { CameraSlot = 0, DeviceId = "pixel10", AngleHint = CameraAngleHint.Left });
         regReq.Cameras.Add(new CameraInfo { CameraSlot = 1, DeviceId = "pixel5", AngleHint = CameraAngleHint.Front });
 
@@ -133,7 +136,7 @@ public sealed class BrainSessionAndLlmTests
         Assert.Equal(1, regResp.CorrelationId);
 
         long startMs = session.Context.StartedAt.AddSeconds(2).ToUnixTimeMilliseconds();
-        var (startResp, err, startCtrls) = session.StartSet(new StartSetRequest
+        (StartSetResponse? startResp, ErrorResponse? err, IReadOnlyList<SensorControl> startCtrls) = session.StartSet(new StartSetRequest
         {
             CorrelationId = 2,
             ExerciseId = "back_squat",
@@ -156,7 +159,7 @@ public sealed class BrainSessionAndLlmTests
         Assert.Equal(1, session.Context.CompletedRepsInSet);
 
         long endMs = session.Context.StartedAt.AddSeconds(10).ToUnixTimeMilliseconds();
-        var (ack, endCtrls, debrief) = await session.EndSetAsync(new EndSetRequest
+        (AckResponse ack, IReadOnlyList<SensorControl> endCtrls, CoachCue? debrief) = await session.EndSetAsync(new EndSetRequest
         {
             CorrelationId = 3,
             Rpe = 7.5,
@@ -172,7 +175,7 @@ public sealed class BrainSessionAndLlmTests
 
         // Verify the set and rep landed in PostgreSQL 18
         await using NpgsqlConnection conn = await ds.OpenConnectionAsync();
-        await using var checkCmd = new NpgsqlCommand("SELECT count(*) FROM exercise_rep WHERE account_id = $1;", conn);
+        await using NpgsqlCommand checkCmd = new("SELECT count(*) FROM exercise_rep WHERE account_id = $1;", conn);
         checkCmd.Parameters.AddWithValue(accountId);
         long repRows = (long)(await checkCmd.ExecuteScalarAsync())!;
         Assert.Equal(1L, repRows);

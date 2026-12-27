@@ -23,9 +23,9 @@ public sealed class PostgresIntegrationTests
     {
         await using NpgsqlDataSource ds = new NpgsqlDataSourceBuilder(ConnStr).Build();
 
-        var accounts = new PostgresAccountRepository(ds);
-        var gyms = new PostgresGymRepository(ds);
-        var workouts = new PostgresWorkoutRepository(ds);
+        PostgresAccountRepository accounts = new(ds);
+        PostgresGymRepository gyms = new(ds);
+        PostgresWorkoutRepository workouts = new(ds);
 
         Guid userA = Guid.NewGuid();
         Guid userB = Guid.NewGuid();
@@ -62,7 +62,7 @@ public sealed class PostgresIntegrationTests
             DateTimeOffset t0 = DateTimeOffset.UtcNow.AddMinutes(-20);
             await workouts.OpenSessionAsync(userA, t0, shared.GymId);
 
-            var set1 = new CompletedSetPayload(
+            CompletedSetPayload set1 = new(
                 AccountId: userA,
                 SessionStart: t0,
                 SetStart: t0.AddMinutes(2),
@@ -81,7 +81,7 @@ public sealed class PostgresIntegrationTests
             await workouts.CommitCompletedSetAsync(set1);
 
             // Overlapping set for the same account must be rejected natively by Postgres 18 WITHOUT OVERLAPS
-            var overlapping = set1 with { SetStart = t0.AddMinutes(2).AddSeconds(30), SetEnd = t0.AddMinutes(3).AddSeconds(30), Reps = [] };
+            CompletedSetPayload overlapping = set1 with { SetStart = t0.AddMinutes(2).AddSeconds(30), SetEnd = t0.AddMinutes(3).AddSeconds(30), Reps = [] };
             await Assert.ThrowsAsync<PostgresException>(() => workouts.CommitCompletedSetAsync(overlapping));
 
             await workouts.CompleteSessionAsync(userA, t0, t0.AddMinutes(15), """{"totalSets":1}""");
@@ -89,7 +89,7 @@ public sealed class PostgresIntegrationTests
         finally
         {
             await using NpgsqlConnection conn = await ds.OpenConnectionAsync();
-            await using var batch = new NpgsqlBatch(conn)
+            await using NpgsqlBatch batch = new(conn)
             {
                 BatchCommands =
                 {

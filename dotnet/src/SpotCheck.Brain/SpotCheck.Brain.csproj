@@ -3,6 +3,10 @@
     <RootNamespace>SpotCheck.Brain</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.12.1" />
+    <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.12.1" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\SpotCheck.Core\SpotCheck.Core.csproj" />
     <ProjectReference Include="..\SpotCheck.Data\SpotCheck.Data.csproj" />
     <ProjectReference Include="..\SpotCheck.Protocol\SpotCheck.Protocol.csproj" />

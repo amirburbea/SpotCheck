@@ -12,7 +12,7 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
     public async Task OpenSessionAsync(Guid accountId, DateTimeOffset startedAt, Guid? gymId, CancellationToken ct = default)
     {
         await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
-        await using var cmd = new NpgsqlCommand("""
+        await using NpgsqlCommand cmd = new("""
             INSERT INTO workout_session (account_id, session_period, gym_id, status, last_heartbeat_at)
             VALUES ($1, tstzrange($2, NULL, '[)'), $3, 'active', $2);
             """, conn);
@@ -27,7 +27,7 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
     public async Task TouchSessionHeartbeatAsync(Guid accountId, DateTimeOffset startedAt, DateTimeOffset heartbeatAt, CancellationToken ct = default)
     {
         await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
-        await using var cmd = new NpgsqlCommand("""
+        await using NpgsqlCommand cmd = new("""
             UPDATE workout_session
             SET last_heartbeat_at = $3
             WHERE account_id = $1 AND lower(session_period) = $2 AND status = 'active';
@@ -43,7 +43,7 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
     public async Task CompleteSessionAsync(Guid accountId, DateTimeOffset startedAt, DateTimeOffset endedAt, string summaryJson, CancellationToken ct = default)
     {
         await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
-        await using var cmd = new NpgsqlCommand("""
+        await using NpgsqlCommand cmd = new("""
             UPDATE workout_session
             SET session_period = tstzrange(lower(session_period), $3, '[)'),
                 status = 'completed',
@@ -65,7 +65,7 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
         await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
         await using NpgsqlTransaction tx = await conn.BeginTransactionAsync(ct);
 
-        await using (var setCmd = new NpgsqlCommand("""
+        await using (NpgsqlCommand setCmd = new("""
             INSERT INTO exercise_set (
               account_id, set_period, exercise_id, weight_kg, target_reps, rpe, camera_count, metrics_summary
             )
@@ -87,7 +87,7 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
 
         foreach (CompletedRepPayload rep in set.Reps)
         {
-            await using var repCmd = new NpgsqlCommand("""
+            await using NpgsqlCommand repCmd = new("""
                 INSERT INTO exercise_rep (
                   account_id, rep_period, rep_number, eccentric_ms, concentric_ms,
                   min_angle, max_angle, avg_confidence, form_flags
@@ -117,7 +117,7 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
         await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
         DateTimeOffset cutoff = DateTimeOffset.UtcNow - idleThreshold;
 
-        await using var cmd = new NpgsqlCommand("""
+        await using NpgsqlCommand cmd = new("""
             UPDATE workout_session
             SET session_period = tstzrange(
                   lower(session_period),

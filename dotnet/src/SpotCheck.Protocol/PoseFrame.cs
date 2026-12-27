@@ -42,12 +42,16 @@ public sealed class PoseFrame
     public static int EncodeFrame(PoseFrame frame, Span<byte> destination)
     {
         if (frame.ImageLandmarks.Length != LandmarkCount)
+        {
             throw new ArgumentException($"Expected {LandmarkCount} image landmarks.", nameof(frame));
+        }
 
         bool hasWorld = frame.WorldLandmarks is { Length: LandmarkCount };
         int totalSize = 1 + (hasWorld ? BodySizeWithWorld : BodySizeImageOnly);
         if (destination.Length < totalSize)
+        {
             throw new ArgumentException($"Destination buffer must be at least {totalSize} bytes.", nameof(destination));
+        }
 
         destination[0] = (byte)MessageType.PoseFrame;
         Span<byte> body = destination[1..];
@@ -90,16 +94,18 @@ public sealed class PoseFrame
     public static PoseFrame DecodeBody(ReadOnlySpan<byte> body)
     {
         if (body.Length < BodySizeImageOnly)
+        {
             throw new FormatException($"PoseFrame body too short: {body.Length} bytes.");
+        }
 
         byte cameraSlot = body[0];
         uint frameSeq = BinaryPrimitives.ReadUInt32LittleEndian(body[1..5]);
         int tsDeltaMs = BinaryPrimitives.ReadInt32LittleEndian(body[5..9]);
-        var flags = (PoseFrameFlags)body[9];
+        PoseFrameFlags flags = (PoseFrameFlags)body[9];
         float targetScore = body[10] / 255f;
         float aspectRatio = body[11] / 100f;
 
-        var imageLandmarks = new ImageLandmark[LandmarkCount];
+        ImageLandmark[] imageLandmarks = new ImageLandmark[LandmarkCount];
         int offset = HeaderSize;
         for (int i = 0; i < LandmarkCount; i++)
         {
@@ -114,7 +120,9 @@ public sealed class PoseFrame
         if (flags.HasFlag(PoseFrameFlags.HasWorld))
         {
             if (body.Length < BodySizeWithWorld)
+            {
                 throw new FormatException($"PoseFrame missing world landmarks: {body.Length} bytes.");
+            }
 
             worldLandmarks = new Vector3[LandmarkCount];
             for (int i = 0; i < LandmarkCount; i++)

@@ -24,45 +24,35 @@ public sealed class DisabledCoachClient : ICoachLlmClient
 {
     public bool IsEnabled => false;
 
-    public Task<CoachDebriefResponse?> GenerateSetDebriefAsync(CoachDebriefRequest request, CancellationToken ct = default) =>
-        Task.FromResult<CoachDebriefResponse?>(null);
+    public async Task<CoachDebriefResponse?> GenerateSetDebriefAsync(CoachDebriefRequest request, CancellationToken ct = default) =>
+        null;
 
-    public Task<string?> AnswerVoiceQueryAsync(string transcript, string sessionContextJson, CancellationToken ct = default) =>
-        Task.FromResult<string?>(null);
+    public async Task<string?> AnswerVoiceQueryAsync(string transcript, string sessionContextJson, CancellationToken ct = default) =>
+        null;
 }
 
 /// <summary>
 /// OpenAI-compatible chat completions client for local llama-server (Qwen4-35B-A3B) or cloud APIs.
 /// Serializes GPU requests cleanly across concurrent lifters and degrades gracefully if unreachable.
 /// </summary>
-public sealed class OpenAiCompatibleCoachClient : ICoachLlmClient, IDisposable
+public sealed class OpenAiCompatibleCoachClient(
+    HttpClient http,
+    CoachLlmOptions options,
+    ILogger<OpenAiCompatibleCoachClient> logger) : ICoachLlmClient, IDisposable
 {
     private const string SystemPrompt =
         "You are SpotCheck, a concise, supportive personal training coach speaking into headphones between gym sets. " +
         "Keep responses to 1-2 short spoken sentences. Never lecture. Focus on actionable next-set cues and rest timing.";
+    private readonly SemaphoreSlim _gpuGate = new(Math.Max(1, options.MaxConcurrency));
 
-    private readonly HttpClient _http;
-    private readonly CoachLlmOptions _options;
-    private readonly ILogger<OpenAiCompatibleCoachClient> _logger;
-    private readonly SemaphoreSlim _gpuGate;
-
-    public OpenAiCompatibleCoachClient(
-        HttpClient http,
-        CoachLlmOptions options,
-        ILogger<OpenAiCompatibleCoachClient> logger)
-    {
-        _http = http;
-        _options = options;
-        _logger = logger;
-        _gpuGate = new SemaphoreSlim(Math.Max(1, options.MaxConcurrency));
-    }
-
-    public bool IsEnabled => !string.Equals(_options.Mode, "disabled", StringComparison.OrdinalIgnoreCase);
+    public bool IsEnabled => !string.Equals(options.Mode, "disabled", StringComparison.OrdinalIgnoreCase);
 
     public async Task<CoachDebriefResponse?> GenerateSetDebriefAsync(CoachDebriefRequest request, CancellationToken ct = default)
     {
-        if (!IsEnabled)
+        if (!this.IsEnabled)
+        {
             return null;
+        }
 
         string userPrompt =
             $"Completed set of {request.ExerciseId}: {request.CompletedReps} reps" +
@@ -74,35 +64,39 @@ public sealed class OpenAiCompatibleCoachClient : ICoachLlmClient, IDisposable
             (request.RemainingSessionMinutes is not null ? $", {request.RemainingSessionMinutes} min left in session" : "") +
             ". Give a brief spoken debrief and suggested rest.";
 
-        string? reply = await SendChatAsync(userPrompt, ct);
+        string? reply = await this.SendChatAsync(userPrompt, ct);
         return string.IsNullOrWhiteSpace(reply) ? null : new CoachDebriefResponse(reply.Trim());
     }
 
     public async Task<string?> AnswerVoiceQueryAsync(string transcript, string sessionContextJson, CancellationToken ct = default)
     {
-        if (!IsEnabled || string.IsNullOrWhiteSpace(transcript))
+        if (!this.IsEnabled || string.IsNullOrWhiteSpace(transcript))
+        {
             return null;
+        }
 
         string userPrompt = $"Session context: {sessionContextJson}\nLifter asked: {transcript}";
-        return await SendChatAsync(userPrompt, ct);
+        return await this.SendChatAsync(userPrompt, ct);
     }
 
     private async Task<string?> SendChatAsync(string userPrompt, CancellationToken ct)
     {
-        await _gpuGate.WaitAsync(ct);
+        await this._gpuGate.WaitAsync(ct);
         try
         {
-            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeoutCts.CancelAfter(TimeSpan.FromSeconds(Math.Max(2, _options.TimeoutSeconds)));
+            using CancellationTokenSource timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(Math.Max(2, options.TimeoutSeconds)));
 
-            string url = $"{_options.BaseUrl.TrimEnd('/')}/chat/completions";
-            using var req = new HttpRequestMessage(HttpMethod.Post, url);
-            if (!string.IsNullOrWhiteSpace(_options.ApiKey))
-                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.ApiKey);
+            string url = $"{options.BaseUrl.TrimEnd('/')}/chat/completions";
+            using HttpRequestMessage req = new(HttpMethod.Post, url);
+            if (!string.IsNullOrWhiteSpace(options.ApiKey))
+            {
+                req.Headers.Authorization = new("Bearer", options.ApiKey);
+            }
 
             req.Content = JsonContent.Create(new
             {
-                model = _options.Model,
+                model = options.Model,
                 temperature = 0.4,
                 max_tokens = 120,
                 messages = new[]
@@ -112,10 +106,10 @@ public sealed class OpenAiCompatibleCoachClient : ICoachLlmClient, IDisposable
                 },
             });
 
-            using HttpResponseMessage resp = await _http.SendAsync(req, timeoutCts.Token);
+            using HttpResponseMessage resp = await http.SendAsync(req, timeoutCts.Token);
             if (!resp.IsSuccessStatusCode)
             {
-                _logger.LogWarning("LLM endpoint {Url} returned HTTP {Status}; falling back to deterministic cues.", url, (int)resp.StatusCode);
+                logger.LogWarning("LLM endpoint {Url} returned HTTP {Status}; falling back to deterministic cues.", url, (int)resp.StatusCode);
                 return null;
             }
 
@@ -135,14 +129,14 @@ public sealed class OpenAiCompatibleCoachClient : ICoachLlmClient, IDisposable
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
-            _logger.LogWarning(ex, "LLM request failed; degrading cleanly to deterministic mode.");
+            logger.LogWarning(ex, "LLM request failed; degrading cleanly to deterministic mode.");
             return null;
         }
         finally
         {
-            _gpuGate.Release();
+            this._gpuGate.Release();
         }
     }
 
-    public void Dispose() => _gpuGate.Dispose();
+    public void Dispose() => this._gpuGate.Dispose();
 }

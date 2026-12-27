@@ -22,13 +22,15 @@ public sealed class AudioCueChunk
     public AudioCueChunkFlags Flags { get; init; }
     public required byte[] OpusPayload { get; init; }
 
-    public bool IsFinal => Flags.HasFlag(AudioCueChunkFlags.FinalChunk);
+    public bool IsFinal => this.Flags.HasFlag(AudioCueChunkFlags.FinalChunk);
 
     public static int EncodeFrame(AudioCueChunk chunk, Span<byte> destination)
     {
         int totalSize = 1 + HeaderSize + chunk.OpusPayload.Length;
         if (destination.Length < totalSize)
+        {
             throw new ArgumentException($"Destination buffer must be at least {totalSize} bytes.", nameof(destination));
+        }
 
         destination[0] = (byte)MessageType.AudioCueChunk;
         Span<byte> body = destination[1..];
@@ -44,11 +46,13 @@ public sealed class AudioCueChunk
     public static AudioCueChunk DecodeBody(ReadOnlySpan<byte> body)
     {
         if (body.Length < HeaderSize)
+        {
             throw new FormatException($"AudioCueChunk body too short: {body.Length} bytes.");
+        }
 
         uint cueId = BinaryPrimitives.ReadUInt32LittleEndian(body[0..4]);
         ushort chunkIndex = BinaryPrimitives.ReadUInt16LittleEndian(body[4..6]);
-        var flags = (AudioCueChunkFlags)body[6];
+        AudioCueChunkFlags flags = (AudioCueChunkFlags)body[6];
         byte[] payload = body[HeaderSize..].ToArray();
 
         return new AudioCueChunk

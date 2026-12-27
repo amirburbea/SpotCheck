@@ -14,5 +14,24 @@ indent_size = 2
 [*.{kt,kts}]
 indent_size = 4
 
+[*.cs]
+# Always require braces on if / else / for / foreach / while / using statements
+csharp_prefer_braces = true:error
+
+# Never use var — use explicit types, target-typed new(), collection expressions, or pattern destructuring
+csharp_style_var_for_built_in_types = false:error
+csharp_style_var_when_type_is_apparent = false:error
+csharp_style_var_elsewhere = false:error
+
+# Always qualify instance members (fields, properties, methods, events) with this.
+dotnet_style_qualification_for_field = true:error
+dotnet_style_qualification_for_property = true:error
+dotnet_style_qualification_for_method = true:error
+dotnet_style_qualification_for_event = true:error
+
+# Prefer target-typed new() and modern collection expressions
+csharp_style_implicit_object_creation_when_type_is_apparent = true:suggestion
+dotnet_style_prefer_collection_expression = true:suggestion
+
 [Makefile]
 indent_style = tab

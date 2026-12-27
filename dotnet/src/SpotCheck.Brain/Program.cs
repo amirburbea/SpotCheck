@@ -1,12 +1,14 @@
 using System.Net.WebSockets;
 using SpotCheck.Brain;
+using SpotCheck.Brain.Auth;
 using SpotCheck.Core;
 using SpotCheck.Core.Abstractions;
 using SpotCheck.Data;
 using SpotCheck.Protocol;
 using SpotCheck.Protocol.V1;
 
-var builder = WebApplication.CreateBuilder(args);
+WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+builder.Configuration.AddJsonFile("appsettings.local.json", optional: true, reloadOnChange: true);
 
 string exercisesDir = FindExercisesDirectory(builder.Environment.ContentRootPath);
 builder.Services.AddSingleton(_ => ExerciseCatalog.LoadFromDirectory(exercisesDir));
@@ -22,7 +24,7 @@ if (!string.IsNullOrWhiteSpace(pgConn))
     builder.Services.AddHostedService<StaleSessionSweeper>();
 }
 
-var llmOptions = new CoachLlmOptions();
+CoachLlmOptions llmOptions = new();
 builder.Configuration.GetSection(CoachLlmOptions.SectionName).Bind(llmOptions);
 builder.Services.AddSingleton(llmOptions);
 builder.Services.AddHttpClient("CoachLlm");
@@ -39,10 +41,14 @@ else
         sp.GetRequiredService<ILogger<OpenAiCompatibleCoachClient>>()));
 }
 
-builder.Services.AddSingleton<IRequestAccountResolver, DevTokenAccountResolver>();
+AuthenticationOptions authOptions = new();
+builder.Configuration.GetSection(AuthenticationOptions.SectionName).Bind(authOptions);
+builder.Services.AddSingleton(authOptions);
+builder.Services.AddSingleton<IOidcTokenValidator, OidcTokenValidator>();
+builder.Services.AddSingleton<IRequestAccountResolver, CompositeRequestAccountResolver>();
 builder.Services.AddSingleton<SessionHub>();
 
-var app = builder.Build();
+WebApplication app = builder.Build();
 
 app.UseWebSockets(new WebSocketOptions
 {
@@ -70,26 +76,31 @@ app.Map("/ws", async (HttpContext httpContext, IRequestAccountResolver auth, Ses
         return;
     }
 
-    if (!auth.TryResolve(httpContext, out Guid accountId))
+    AuthenticatedCaller? caller = await auth.ResolveAsync(httpContext, ct);
+    if (caller is null)
     {
         httpContext.Response.StatusCode = StatusCodes.Status401Unauthorized;
         return;
     }
 
     using WebSocket ws = await httpContext.WebSockets.AcceptWebSocketAsync();
-    ManagedUserSession session = hub.GetOrCreate(accountId);
+    ManagedUserSession session = hub.GetOrCreate(caller.AccountId);
     byte[] buffer = new byte[16 * 1024];
 
     while (ws.State == WebSocketState.Open && !ct.IsCancellationRequested)
     {
         WebSocketReceiveResult result = await ws.ReceiveAsync(buffer, ct);
         if (result.MessageType == WebSocketMessageType.Close)
+        {
             break;
+        }
 
         if (result.MessageType != WebSocketMessageType.Binary || result.Count < 1)
+        {
             continue;
+        }
 
-        var msgType = (MessageType)buffer[0];
+        MessageType msgType = (MessageType)buffer[0];
         ReadOnlySpan<byte> body = buffer.AsSpan(1, result.Count - 1);
 
         switch (msgType)
@@ -105,7 +116,7 @@ app.Map("/ws", async (HttpContext httpContext, IRequestAccountResolver auth, Ses
             {
                 long receivedMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
                 ClockSyncPing ping = ClockSyncPing.Parser.ParseFrom(body);
-                var pong = new ClockSyncPong
+                ClockSyncPong pong = new()
                 {
                     CorrelationId = ping.CorrelationId,
                     ClientSentMs = ping.ClientSentMs,
@@ -118,7 +129,7 @@ app.Map("/ws", async (HttpContext httpContext, IRequestAccountResolver auth, Ses
             case MessageType.StartSetRequest:
             {
                 StartSetRequest req = StartSetRequest.Parser.ParseFrom(body);
-                var (resp, err, controls) = session.StartSet(req);
+                (StartSetResponse? resp, ErrorResponse? err, IReadOnlyList<SensorControl> controls) = session.StartSet(req);
                 if (err is not null)
                 {
                     await SendBinaryAsync(ws, FrameCodec.EncodeControl(MessageType.ErrorResponse, err), ct);
@@ -127,19 +138,27 @@ app.Map("/ws", async (HttpContext httpContext, IRequestAccountResolver auth, Ses
                 {
                     await SendBinaryAsync(ws, FrameCodec.EncodeControl(MessageType.StartSetResponse, resp), ct);
                     foreach (SensorControl ctrl in controls)
+                    {
                         await SendBinaryAsync(ws, FrameCodec.EncodeControl(MessageType.SensorControl, ctrl), ct);
+                    }
                 }
                 break;
             }
             case MessageType.EndSetRequest:
             {
                 EndSetRequest req = EndSetRequest.Parser.ParseFrom(body);
-                var (ack, controls, debriefCue) = await session.EndSetAsync(req, ct);
+                (AckResponse ack, IReadOnlyList<SensorControl> controls, CoachCue? debriefCue) = await session.EndSetAsync(req, ct);
                 await SendBinaryAsync(ws, FrameCodec.EncodeControl(MessageType.AckResponse, ack), ct);
                 foreach (SensorControl ctrl in controls)
+                {
                     await SendBinaryAsync(ws, FrameCodec.EncodeControl(MessageType.SensorControl, ctrl), ct);
+                }
+
                 if (debriefCue is not null)
+                {
                     await SendBinaryAsync(ws, FrameCodec.EncodeControl(MessageType.CoachCue, debriefCue), ct);
+                }
+
                 break;
             }
             case MessageType.VoiceQueryRequest:
@@ -147,22 +166,30 @@ app.Map("/ws", async (HttpContext httpContext, IRequestAccountResolver auth, Ses
                 VoiceQueryRequest req = VoiceQueryRequest.Parser.ParseFrom(body);
                 CoachCue? reply = await session.HandleVoiceQueryAsync(req, ct);
                 if (reply is not null)
-                    await SendBinaryAsync(ws, FrameCodec.EncodeControl(MessageType.CoachCue, reply), ct);
-                break;
+                    {
+                        await SendBinaryAsync(ws, FrameCodec.EncodeControl(MessageType.CoachCue, reply), ct);
+                    }
+
+                    break;
             }
             case MessageType.PoseFrame:
             {
                 PoseFrame frame = PoseFrame.DecodeBody(body);
                 IReadOnlyList<CoachCue> cues = session.IngestPoseFrame(frame);
                 foreach (CoachCue cue in cues)
-                    await SendBinaryAsync(ws, FrameCodec.EncodeControl(MessageType.CoachCue, cue), ct);
-                break;
+                    {
+                        await SendBinaryAsync(ws, FrameCodec.EncodeControl(MessageType.CoachCue, cue), ct);
+                    }
+
+                    break;
             }
         }
     }
 
     if (ws.State is WebSocketState.Open or WebSocketState.CloseReceived)
+    {
         await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "closing", CancellationToken.None);
+    }
 });
 
 await app.RunAsync();
@@ -172,12 +199,15 @@ static ValueTask SendBinaryAsync(WebSocket ws, byte[] payload, CancellationToken
 
 static string FindExercisesDirectory(string startPath)
 {
-    var dir = new DirectoryInfo(startPath);
+    DirectoryInfo? dir = new(startPath);
     while (dir is not null)
     {
         string candidate = Path.Combine(dir.FullName, "exercises");
         if (Directory.Exists(candidate))
+        {
             return candidate;
+        }
+
         dir = dir.Parent;
     }
     return Path.Combine(startPath, "exercises");

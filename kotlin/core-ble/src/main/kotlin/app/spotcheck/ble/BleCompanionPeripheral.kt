@@ -204,7 +204,12 @@ class BleCompanionPeripheral(
             .addServiceUuid(ParcelUuid(SpotCheckBleContract.SERVICE_UUID))
             .build()
 
-        advertiser?.startAdvertising(settings, data, advertiseCallback)
+        // Put device name in the 31-byte Scan Response so the hub reliably sees "Pixel 5".
+        val scanResponse = AdvertiseData.Builder()
+            .setIncludeDeviceName(true)
+            .build()
+
+        advertiser?.startAdvertising(settings, data, scanResponse, advertiseCallback)
     }
 
     fun sendPoseFrame(frame: PoseFrame): Boolean {

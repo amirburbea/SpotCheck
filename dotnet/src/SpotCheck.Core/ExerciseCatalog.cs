@@ -14,30 +14,32 @@ public sealed class ExerciseCatalog
         PropertyNameCaseInsensitive = true,
     };
 
-    private Dictionary<string, ExerciseDefinition> _exercises = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, ExerciseDefinition> _exercises = [with(StringComparer.OrdinalIgnoreCase)];
 
-    public IReadOnlyCollection<string> ExerciseIds => Volatile.Read(ref _exercises).Keys;
+    public IReadOnlyCollection<string> ExerciseIds => Volatile.Read(ref this._exercises).Keys;
 
     public bool TryGet(string exerciseId, out ExerciseDefinition exercise) =>
-        Volatile.Read(ref _exercises).TryGetValue(exerciseId, out exercise!);
+        Volatile.Read(ref this._exercises).TryGetValue(exerciseId, out exercise!);
 
     public void Add(ExerciseDefinition exercise)
     {
-        var copy = new Dictionary<string, ExerciseDefinition>(Volatile.Read(ref _exercises), StringComparer.OrdinalIgnoreCase)
+        Dictionary<string, ExerciseDefinition> copy = new(Volatile.Read(ref this._exercises), StringComparer.OrdinalIgnoreCase)
         {
             [exercise.Id] = exercise,
         };
-        Volatile.Write(ref _exercises, copy);
+        Volatile.Write(ref this._exercises, copy);
     }
 
     public ExerciseReloadResult ReloadFromDirectory(string directoryPath)
     {
-        var errors = new List<string>();
+        List<string> errors = [];
         if (!Directory.Exists(directoryPath))
-            return new ExerciseReloadResult(Volatile.Read(ref _exercises).Count, errors);
+        {
+            return new ExerciseReloadResult(Volatile.Read(ref this._exercises).Count, errors);
+        }
 
-        Dictionary<string, ExerciseDefinition> current = Volatile.Read(ref _exercises);
-        var next = new Dictionary<string, ExerciseDefinition>(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, ExerciseDefinition> current = Volatile.Read(ref this._exercises);
+        Dictionary<string, ExerciseDefinition> next = [with(StringComparer.OrdinalIgnoreCase)];
 
         foreach (string file in Directory.EnumerateFiles(directoryPath, "*.json"))
         {
@@ -58,20 +60,24 @@ public sealed class ExerciseCatalog
                 // Preserve previous known-good definition for this file if we had one by stem.
                 string stem = Path.GetFileNameWithoutExtension(file);
                 if (current.TryGetValue(stem, out ExerciseDefinition? previous))
+                {
                     next[previous.Id] = previous;
+                }
             }
         }
 
         // Only swap atomically if we didn't wipe out everything due to transient errors.
         if (next.Count > 0 || errors.Count == 0)
-            Volatile.Write(ref _exercises, next);
+        {
+            Volatile.Write(ref this._exercises, next);
+        }
 
-        return new ExerciseReloadResult(Volatile.Read(ref _exercises).Count, errors);
+        return new ExerciseReloadResult(Volatile.Read(ref this._exercises).Count, errors);
     }
 
     public static ExerciseCatalog LoadFromDirectory(string directoryPath)
     {
-        var catalog = new ExerciseCatalog();
+        ExerciseCatalog catalog = new();
         catalog.ReloadFromDirectory(directoryPath);
         return catalog;
     }
@@ -82,8 +88,8 @@ public sealed class ExerciseCatalog
         {
             try
             {
-                using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                using var reader = new StreamReader(stream);
+                using FileStream stream = new(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using StreamReader reader = new(stream);
                 return reader.ReadToEnd();
             }
             catch (IOException) when (attempt < 2)
@@ -103,15 +109,15 @@ public static class ExerciseMetricEvaluator
 {
     public static Dictionary<string, float> Evaluate(ExerciseDefinition exercise, Vector3[] worldLandmarks)
     {
-        var results = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
-        var perSideValues = new Dictionary<string, (float Left, float Right)>(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, float> results = [with(StringComparer.OrdinalIgnoreCase)];
+        Dictionary<string, (float Left, float Right)> perSideValues = [with(StringComparer.OrdinalIgnoreCase)];
 
         // Pass 1: geometric primitives
         foreach ((string name, MetricDefinition def) in exercise.Metrics)
         {
-            switch (def.Fn.ToLowerInvariant())
+            switch (def.Fn)
             {
-                case "angle3pt" when def.Joints.Count == 3:
+                case MetricFunction.Angle3Pt when def.Joints.Count == 3:
                 {
                     (int l0, int r0) = PoseLandmarks.GetPair(def.Joints[0]);
                     (int l1, int r1) = PoseLandmarks.GetPair(def.Joints[1]);
@@ -123,7 +129,7 @@ public static class ExerciseMetricEvaluator
                     results[name] = CombineSides(left, right, def.Side);
                     break;
                 }
-                case "angletovertical" when def.Joints.Count == 2:
+                case MetricFunction.AngleToVertical when def.Joints.Count == 2:
                 {
                     (int l0, int r0) = PoseLandmarks.GetPair(def.Joints[0]);
                     (int l1, int r1) = PoseLandmarks.GetPair(def.Joints[1]);
@@ -134,7 +140,7 @@ public static class ExerciseMetricEvaluator
                     results[name] = CombineSides(left, right, def.Side);
                     break;
                 }
-                case "lateraloffset" when def.Joints.Count == 3:
+                case MetricFunction.LateralOffset when def.Joints.Count == 3:
                 {
                     (int l0, int r0) = PoseLandmarks.GetPair(def.Joints[0]);
                     (int l1, int r1) = PoseLandmarks.GetPair(def.Joints[1]);
@@ -155,7 +161,7 @@ public static class ExerciseMetricEvaluator
         // Pass 2: derived metrics (e.g. symmetryDelta)
         foreach ((string name, MetricDefinition def) in exercise.Metrics)
         {
-            if (string.Equals(def.Fn, "symmetryDelta", StringComparison.OrdinalIgnoreCase) &&
+            if (def.Fn == MetricFunction.SymmetryDelta &&
                 def.Metric is not null &&
                 perSideValues.TryGetValue(def.Metric, out (float Left, float Right) pair))
             {
@@ -166,13 +172,13 @@ public static class ExerciseMetricEvaluator
         return results;
     }
 
-    private static float CombineSides(float left, float right, string side) =>
-        side.ToLowerInvariant() switch
+    private static float CombineSides(float left, float right, MetricSide side) =>
+        side switch
         {
-            "left" => left,
-            "right" => right,
-            "worst" or "max" => MathF.Max(left, right),
-            "min" => MathF.Min(left, right),
+            MetricSide.Left => left,
+            MetricSide.Right => right,
+            MetricSide.Worst or MetricSide.Max => MathF.Max(left, right),
+            MetricSide.Min => MathF.Min(left, right),
             _ => (left + right) * 0.5f,
         };
 }

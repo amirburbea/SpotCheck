@@ -19,8 +19,8 @@ public sealed record RepCompletedEvent(
 public sealed record TriggeredCue(
     string RuleId,
     string CueText,
-    string Severity,
-    string AudioFocus,
+    RuleSeverity Severity,
+    RuleAudioFocus AudioFocus,
     IReadOnlyList<string> HighlightJoints,
     int RepCount);
 
@@ -34,11 +34,11 @@ public sealed record RepStepResult(
 /// Data-driven rep counter and phase-aware form-rule evaluator driven by <see cref="ExerciseDefinition"/>.
 /// Uses debounce frames, minimum rep duration, and per-rule cooldowns to prevent jitter and cue spam.
 /// </summary>
-public sealed class RepStateMachine
+public sealed class RepStateMachine(ExerciseDefinition exercise)
 {
-    private readonly ExerciseDefinition _exercise;
-    private readonly RepCycleDefinition _cycle;
-    private readonly Dictionary<string, int> _lastCueMs = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ExerciseDefinition _exercise = exercise ?? throw new ArgumentNullException(nameof(exercise));
+    private readonly RepCycleDefinition _cycle = exercise.RepCycle ?? throw new ArgumentException($"Exercise '{exercise.Id}' has no repCycle.", nameof(exercise));
+    private readonly Dictionary<string, int> _lastCueMs = [with(StringComparer.OrdinalIgnoreCase)];
     private readonly List<string> _currentRepFlags = [];
 
     private RepPhase _phase = RepPhase.Top;
@@ -50,60 +50,56 @@ public sealed class RepStateMachine
     private float _maxAngle = float.MinValue;
     private bool _bottomEvaluated;
 
-    public RepStateMachine(ExerciseDefinition exercise)
-    {
-        _exercise = exercise ?? throw new ArgumentNullException(nameof(exercise));
-        _cycle = exercise.RepCycle ?? throw new ArgumentException($"Exercise '{exercise.Id}' has no repCycle.", nameof(exercise));
-    }
-
-    public RepPhase Phase => _phase;
-    public int CompletedReps => _repCount;
+    public RepPhase Phase => this._phase;
+    public int CompletedReps => this._repCount;
 
     public RepStepResult Update(
         int tsDeltaMs,
         IReadOnlyDictionary<string, float> metrics,
-        string activeAngleHint = "any")
+        CameraAngle activeAngleHint = CameraAngle.Any)
     {
-        if (!metrics.TryGetValue(_cycle.Driver, out float driverValue))
-            return new RepStepResult(_phase, _repCount, null, []);
+        if (!metrics.TryGetValue(this._cycle.Driver, out float driverValue))
+        {
+            return new RepStepResult(this._phase, this._repCount, null, []);
+        }
 
-        var cues = new List<TriggeredCue>();
+        List<TriggeredCue> cues = [];
         RepCompletedEvent? completedRep = null;
 
-        bool isDescendingFirst = string.Equals(_cycle.Direction, "descending_then_ascending", StringComparison.OrdinalIgnoreCase);
-        float startEdge = isDescendingFirst ? _cycle.TopThreshold : _cycle.BottomThreshold;
-        float turnEdge = isDescendingFirst ? _cycle.BottomThreshold : _cycle.TopThreshold;
+        bool isDescendingFirst = this._cycle.Direction == RepDirection.DescendingThenAscending;
+        float startEdge = isDescendingFirst ? this._cycle.TopThreshold : this._cycle.BottomThreshold;
+        float turnEdge = isDescendingFirst ? this._cycle.BottomThreshold : this._cycle.TopThreshold;
 
-        _minAngle = MathF.Min(_minAngle, driverValue);
-        _maxAngle = MathF.Max(_maxAngle, driverValue);
+        this._minAngle = MathF.Min(this._minAngle, driverValue);
+        this._maxAngle = MathF.Max(this._maxAngle, driverValue);
 
-        switch (_phase)
+        switch (this._phase)
         {
             case RepPhase.Top:
                 bool started = isDescendingFirst
                     ? driverValue < startEdge
                     : driverValue > startEdge;
-                if (AdvanceDebounce(started))
+                if (this.AdvanceDebounce(started))
                 {
-                    _phase = RepPhase.Descending;
-                    _repStartMs = tsDeltaMs;
-                    _minAngle = driverValue;
-                    _maxAngle = driverValue;
-                    _bottomEvaluated = false;
-                    _currentRepFlags.Clear();
+                    this._phase = RepPhase.Descending;
+                    this._repStartMs = tsDeltaMs;
+                    this._minAngle = driverValue;
+                    this._maxAngle = driverValue;
+                    this._bottomEvaluated = false;
+                    this._currentRepFlags.Clear();
                 }
                 break;
 
             case RepPhase.Descending:
-                EvaluateRules("descending", tsDeltaMs, metrics, activeAngleHint, cues);
+                this.EvaluateRules(RulePhase.Descending, tsDeltaMs, metrics, activeAngleHint, cues);
 
                 bool reachedBottom = isDescendingFirst
                     ? driverValue <= turnEdge
                     : driverValue >= turnEdge;
-                if (AdvanceDebounce(reachedBottom))
+                if (this.AdvanceDebounce(reachedBottom))
                 {
-                    _phase = RepPhase.Bottom;
-                    _bottomReachedMs = tsDeltaMs;
+                    this._phase = RepPhase.Bottom;
+                    this._bottomReachedMs = tsDeltaMs;
                 }
                 break;
 
@@ -111,102 +107,114 @@ public sealed class RepStateMachine
                 bool leavingBottom = isDescendingFirst
                     ? driverValue > turnEdge
                     : driverValue < turnEdge;
-                if (AdvanceDebounce(leavingBottom))
+                if (this.AdvanceDebounce(leavingBottom))
                 {
-                    if (!_bottomEvaluated)
+                    if (!this._bottomEvaluated)
                     {
-                        _bottomEvaluated = true;
-                        var bottomMetrics = new Dictionary<string, float>(metrics, StringComparer.OrdinalIgnoreCase)
+                        this._bottomEvaluated = true;
+                        Dictionary<string, float> bottomMetrics = new(metrics, StringComparer.OrdinalIgnoreCase)
                         {
-                            [_cycle.Driver] = isDescendingFirst ? _minAngle : _maxAngle,
+                            [this._cycle.Driver] = isDescendingFirst ? this._minAngle : this._maxAngle,
                         };
-                        EvaluateRules("bottom", tsDeltaMs, bottomMetrics, activeAngleHint, cues);
+                        this.EvaluateRules(RulePhase.Bottom, tsDeltaMs, bottomMetrics, activeAngleHint, cues);
                     }
-                    _phase = RepPhase.Ascending;
+                    this._phase = RepPhase.Ascending;
                 }
                 break;
 
             case RepPhase.Ascending:
-                EvaluateRules("ascending", tsDeltaMs, metrics, activeAngleHint, cues);
+                this.EvaluateRules(RulePhase.Ascending, tsDeltaMs, metrics, activeAngleHint, cues);
 
                 bool reachedTop = isDescendingFirst
                     ? driverValue >= startEdge
                     : driverValue <= startEdge;
-                if (AdvanceDebounce(reachedTop))
+                if (this.AdvanceDebounce(reachedTop))
                 {
-                    int durationMs = tsDeltaMs - _repStartMs;
-                    if (durationMs >= _cycle.MinRepDurationMs)
+                    int durationMs = tsDeltaMs - this._repStartMs;
+                    if (durationMs >= this._cycle.MinRepDurationMs)
                     {
-                        _repCount++;
+                        this._repCount++;
                         completedRep = new RepCompletedEvent(
-                            _repCount,
-                            EccentricMs: Math.Max(0, _bottomReachedMs - _repStartMs),
-                            ConcentricMs: Math.Max(0, tsDeltaMs - _bottomReachedMs),
-                            MinAngle: _minAngle,
-                            MaxAngle: _maxAngle,
-                            FormFlags: _currentRepFlags.ToArray());
+                            this._repCount,
+                            EccentricMs: Math.Max(0, this._bottomReachedMs - this._repStartMs),
+                            ConcentricMs: Math.Max(0, tsDeltaMs - this._bottomReachedMs),
+                            MinAngle: this._minAngle,
+                            MaxAngle: this._maxAngle,
+                            FormFlags: [.. this._currentRepFlags]);
                     }
 
-                    _phase = RepPhase.Top;
-                    _minAngle = driverValue;
-                    _maxAngle = driverValue;
-                    _currentRepFlags.Clear();
+                    this._phase = RepPhase.Top;
+                    this._minAngle = driverValue;
+                    this._maxAngle = driverValue;
+                    this._currentRepFlags.Clear();
                 }
                 break;
         }
 
-        EvaluateRules("always", tsDeltaMs, metrics, activeAngleHint, cues);
-        return new RepStepResult(_phase, _repCount, completedRep, cues);
+        this.EvaluateRules(RulePhase.Always, tsDeltaMs, metrics, activeAngleHint, cues);
+        return new RepStepResult(this._phase, this._repCount, completedRep, cues);
     }
 
     private bool AdvanceDebounce(bool condition)
     {
         if (condition)
         {
-            _debounceCount++;
-            if (_debounceCount >= _cycle.DebounceFrames)
+            this._debounceCount++;
+            if (this._debounceCount >= this._cycle.DebounceFrames)
             {
-                _debounceCount = 0;
+                this._debounceCount = 0;
                 return true;
             }
             return false;
         }
 
-        _debounceCount = 0;
+        this._debounceCount = 0;
         return false;
     }
 
     private void EvaluateRules(
-        string phaseName,
+        RulePhase phase,
         int tsDeltaMs,
         IReadOnlyDictionary<string, float> metrics,
-        string activeAngleHint,
+        CameraAngle activeAngleHint,
         List<TriggeredCue> cues)
     {
-        foreach (FormRuleDefinition rule in _exercise.FormRules)
+        foreach (FormRuleDefinition rule in this._exercise.FormRules)
         {
-            if (!string.Equals(rule.Phase, phaseName, StringComparison.OrdinalIgnoreCase))
+            if (rule.Phase != phase)
+            {
                 continue;
+            }
 
             bool angleMatches =
-                string.Equals(rule.PreferredAngle, "any", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(activeAngleHint, "any", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(rule.PreferredAngle, activeAngleHint, StringComparison.OrdinalIgnoreCase);
+                rule.PreferredAngle == CameraAngle.Any ||
+                activeAngleHint == CameraAngle.Any ||
+                rule.PreferredAngle == activeAngleHint;
             if (!angleMatches)
+            {
                 continue;
+            }
 
             if (!metrics.TryGetValue(rule.Metric, out float value))
+            {
                 continue;
+            }
 
             if (!RuleMatches(value, rule.Condition, rule.Threshold))
+            {
                 continue;
+            }
 
-            if (_lastCueMs.TryGetValue(rule.Id, out int lastMs) && tsDeltaMs - lastMs < rule.CooldownMs)
+            if (this._lastCueMs.TryGetValue(rule.Id, out int lastMs) && tsDeltaMs - lastMs < rule.CooldownMs)
+            {
                 continue;
+            }
 
-            _lastCueMs[rule.Id] = tsDeltaMs;
-            if (!_currentRepFlags.Contains(rule.Id, StringComparer.OrdinalIgnoreCase))
-                _currentRepFlags.Add(rule.Id);
+            this._lastCueMs[rule.Id] = tsDeltaMs;
+            if (!this._currentRepFlags.Contains(rule.Id, StringComparer.OrdinalIgnoreCase))
+            {
+                this._currentRepFlags.Add(rule.Id);
+            }
 
             cues.Add(new TriggeredCue(
                 rule.Id,
@@ -214,18 +222,18 @@ public sealed class RepStateMachine
                 rule.Severity,
                 rule.AudioFocus,
                 rule.HighlightJoints,
-                _repCount));
+                this._repCount));
         }
     }
 
-    private static bool RuleMatches(float value, string condition, float threshold) =>
-        condition.ToLowerInvariant() switch
+    private static bool RuleMatches(float value, RuleCondition condition, float threshold) =>
+        condition switch
         {
-            "gt" => value > threshold,
-            "gte" => value >= threshold,
-            "lt" => value < threshold,
-            "lte" => value <= threshold,
-            "abs_gt" => MathF.Abs(value) > threshold,
+            RuleCondition.GreaterThan => value > threshold,
+            RuleCondition.GreaterThanOrEqual => value >= threshold,
+            RuleCondition.LessThan => value < threshold,
+            RuleCondition.LessThanOrEqual => value <= threshold,
+            RuleCondition.AbsoluteGreaterThan => MathF.Abs(value) > threshold,
             _ => false,
         };
 }

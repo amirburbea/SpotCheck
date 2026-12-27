@@ -12,35 +12,25 @@ public sealed record CameraSelectionResult(
 /// N-camera confidence scorer with edge-of-frame penalties, target-lock checks, and hysteresis
 /// so brief occlusion or hovering near a frame border never causes camera flickering.
 /// </summary>
-public sealed class CameraFusion
+public sealed class CameraFusion(
+    int switchHysteresisFrames = 5,
+    float switchMargin = 0.08f,
+    float minUsableConfidence = 0.35f,
+    float edgeMargin = 0.05f)
 {
-    private readonly int _switchHysteresisFrames;
-    private readonly float _switchMargin;
-    private readonly float _minUsableConfidence;
-    private readonly float _edgeMargin;
-
+    private readonly int _switchHysteresisFrames = Math.Max(1, switchHysteresisFrames);
     private byte? _activeSlot;
     private byte? _challengerSlot;
     private int _challengerStreak;
 
-    public CameraFusion(
-        int switchHysteresisFrames = 5,
-        float switchMargin = 0.08f,
-        float minUsableConfidence = 0.35f,
-        float edgeMargin = 0.05f)
-    {
-        _switchHysteresisFrames = Math.Max(1, switchHysteresisFrames);
-        _switchMargin = switchMargin;
-        _minUsableConfidence = minUsableConfidence;
-        _edgeMargin = edgeMargin;
-    }
-
-    public byte? ActiveCameraSlot => _activeSlot;
+    public byte? ActiveCameraSlot => this._activeSlot;
 
     public float ScoreFrame(PoseFrame frame, IReadOnlyList<int> requiredJointIndices)
     {
         if (!frame.Flags.HasFlag(PoseFrameFlags.TargetLocked) || frame.WorldLandmarks is null)
+        {
             return 0f;
+        }
 
         float visSum = 0f;
         int edgePenalties = 0;
@@ -50,23 +40,31 @@ public sealed class CameraFusion
             ImageLandmark lm = frame.ImageLandmarks[requiredJointIndices[i]];
             visSum += lm.Visibility;
 
-            bool nearEdge = lm.X < _edgeMargin || lm.X > 1f - _edgeMargin ||
-                            lm.Y < _edgeMargin || lm.Y > 1f - _edgeMargin;
+            bool nearEdge = lm.X < edgeMargin || lm.X > 1f - edgeMargin ||
+                            lm.Y < edgeMargin || lm.Y > 1f - edgeMargin;
             if (nearEdge)
+            {
                 edgePenalties++;
+            }
         }
 
         float avgVis = requiredJointIndices.Count > 0 ? visSum / requiredJointIndices.Count : 0f;
         float score = avgVis * Math.Clamp(frame.TargetScore, 0f, 1f);
 
         if (edgePenalties > 0)
+        {
             score *= MathF.Max(0.25f, 1f - (edgePenalties * 0.15f));
+        }
 
         if (frame.Flags.HasFlag(PoseFrameFlags.EdgeClipped))
+        {
             score *= 0.6f;
+        }
 
         if (frame.Flags.HasFlag(PoseFrameFlags.MultiPerson))
+        {
             score *= 0.9f;
+        }
 
         return Math.Clamp(score, 0f, 1f);
     }
@@ -86,55 +84,57 @@ public sealed class CameraFusion
             }
         }
 
-        if (bestSlot is null || bestScore < _minUsableConfidence)
+        if (bestSlot is null || bestScore < minUsableConfidence)
         {
-            _activeSlot = null;
-            _challengerSlot = null;
-            _challengerStreak = 0;
+            this._activeSlot = null;
+            this._challengerSlot = null;
+            this._challengerStreak = 0;
             return new CameraSelectionResult(null, 0f, false);
         }
 
-        if (_activeSlot is null)
+        if (this._activeSlot is null)
         {
-            _activeSlot = bestSlot;
-            _challengerSlot = null;
-            _challengerStreak = 0;
+            this._activeSlot = bestSlot;
+            this._challengerSlot = null;
+            this._challengerStreak = 0;
             return new CameraSelectionResult(bestSlot, bestScore, true);
         }
 
-        float activeScore = candidateScores.TryGetValue(_activeSlot.Value, out float s) ? s : 0f;
-        if (activeScore < _minUsableConfidence)
+        float activeScore = candidateScores.TryGetValue(this._activeSlot.Value, out float s) ? s : 0f;
+        if (activeScore < minUsableConfidence)
         {
             // Immediate failover when the active camera loses us or drops out of frame.
-            _activeSlot = bestSlot;
-            _challengerSlot = null;
-            _challengerStreak = 0;
+            this._activeSlot = bestSlot;
+            this._challengerSlot = null;
+            this._challengerStreak = 0;
             return new CameraSelectionResult(bestSlot, bestScore, true);
         }
 
-        if (bestSlot == _activeSlot || bestScore < activeScore + _switchMargin)
+        if (bestSlot == this._activeSlot || bestScore < activeScore + switchMargin)
         {
-            _challengerSlot = null;
-            _challengerStreak = 0;
-            return new CameraSelectionResult(_activeSlot, activeScore, false);
+            this._challengerSlot = null;
+            this._challengerStreak = 0;
+            return new CameraSelectionResult(this._activeSlot, activeScore, false);
         }
 
-        if (_challengerSlot == bestSlot)
-            _challengerStreak++;
+        if (this._challengerSlot == bestSlot)
+        {
+            this._challengerStreak++;
+        }
         else
         {
-            _challengerSlot = bestSlot;
-            _challengerStreak = 1;
+            this._challengerSlot = bestSlot;
+            this._challengerStreak = 1;
         }
 
-        if (_challengerStreak >= _switchHysteresisFrames)
+        if (this._challengerStreak >= this._switchHysteresisFrames)
         {
-            _activeSlot = bestSlot;
-            _challengerSlot = null;
-            _challengerStreak = 0;
+            this._activeSlot = bestSlot;
+            this._challengerSlot = null;
+            this._challengerStreak = 0;
             return new CameraSelectionResult(bestSlot, bestScore, true);
         }
 
-        return new CameraSelectionResult(_activeSlot, activeScore, false);
+        return new CameraSelectionResult(this._activeSlot, activeScore, false);
     }
 }

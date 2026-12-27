@@ -13,14 +13,20 @@ public static class FrameCodec
         byte[] frame = new byte[1 + bodySize];
         frame[0] = (byte)type;
         if (bodySize > 0)
+        {
             message.WriteTo(frame.AsSpan(1));
+        }
+
         return frame;
     }
 
     public static MessageType ReadMessageType(ReadOnlySpan<byte> frame)
     {
         if (frame.IsEmpty)
+        {
             throw new FormatException("Empty wire frame.");
+        }
+
         return (MessageType)frame[0];
     }
 }

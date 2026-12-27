@@ -12,7 +12,7 @@ public sealed class PostgresAccountRepository(NpgsqlDataSource dataSource) : IAc
         CancellationToken ct = default)
     {
         await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
-        await using var cmd = new NpgsqlCommand("""
+        await using NpgsqlCommand cmd = new("""
             INSERT INTO account (account_id, oidc_subject, display_name)
             VALUES ($1, $2, $3)
             ON CONFLICT (oidc_subject) DO UPDATE

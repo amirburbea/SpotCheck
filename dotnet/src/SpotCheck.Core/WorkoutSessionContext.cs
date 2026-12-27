@@ -18,7 +18,7 @@ public sealed class WorkoutSessionContext(Guid userId, Guid? gymId = null)
 public sealed record CameraSensorState(
     byte CameraSlot,
     string DeviceId,
-    string AngleHint,
+    CameraAngle AngleHint,
     uint LastFrameSeq,
     float LastTargetScore,
     DateTimeOffset LastSeenAt);

@@ -1,44 +1,58 @@
+using SpotCheck.Brain.Auth;
 using SpotCheck.Core.Abstractions;
 
 namespace SpotCheck.Brain;
 
 public interface IRequestAccountResolver
 {
-    bool TryResolve(HttpContext context, out Guid accountId);
+    Task<AuthenticatedCaller?> ResolveAsync(HttpContext context, CancellationToken ct = default);
 }
 
-public sealed class DevTokenAccountResolver(IConfiguration config) : IRequestAccountResolver
+/// <summary>
+/// Resolves caller identity by attempting real OIDC/JWT validation first, then optionally
+/// falling back to the Development-only dummy bearer token when AllowDevToken == true.
+/// </summary>
+public sealed class CompositeRequestAccountResolver(
+    AuthenticationOptions options,
+    IOidcTokenValidator oidcValidator) : IRequestAccountResolver
 {
-    public bool TryResolve(HttpContext context, out Guid accountId)
+    public async Task<AuthenticatedCaller?> ResolveAsync(HttpContext context, CancellationToken ct = default)
     {
-        accountId = Guid.Empty;
-        if (!config.GetValue<bool>("Authentication:AllowDevToken"))
-            return false;
-
-        string? expectedToken = config["Authentication:DevToken"];
         string? authHeader = context.Request.Headers.Authorization;
-
-        if (!string.IsNullOrEmpty(expectedToken) &&
-            !string.IsNullOrEmpty(authHeader) &&
-            authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrEmpty(authHeader) ||
+            !authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
         {
-            string token = authHeader["Bearer ".Length..].Trim();
-            if (string.Equals(token, expectedToken, StringComparison.Ordinal))
-            {
-                if (Guid.TryParse(context.Request.Headers["X-Dev-Account-Id"], out Guid overrideId))
-                {
-                    accountId = overrideId;
-                    return true;
-                }
-
-                accountId = Guid.TryParse(config["Authentication:DevAccountId"], out Guid defaultId)
-                    ? defaultId
-                    : Guid.Parse("00000000-0000-0000-0000-000000000001");
-                return true;
-            }
+            return null;
         }
 
-        return false;
+        string token = authHeader["Bearer ".Length..].Trim();
+        if (string.IsNullOrEmpty(token))
+        {
+            return null;
+        }
+
+        // 1. Try configured OIDC/JWT providers first
+        AuthenticatedCaller? oidcCaller = await oidcValidator.ValidateBearerTokenAsync(token, ct);
+        if (oidcCaller is not null)
+        {
+            return oidcCaller;
+        }
+
+        // 2. Development-only dummy bearer token fallback
+        if (options.AllowDevToken &&
+            !string.IsNullOrEmpty(options.DevToken) &&
+            string.Equals(token, options.DevToken, StringComparison.Ordinal))
+        {
+            Guid accountId = Guid.TryParse(context.Request.Headers["X-Dev-Account-Id"], out Guid overrideId)
+                ? overrideId
+                : (Guid.TryParse(options.DevAccountId, out Guid defaultId)
+                    ? defaultId
+                    : Guid.Parse("00000000-0000-0000-0000-000000000001"));
+
+            return new AuthenticatedCaller(accountId, $"dev:{accountId:D}", "Dev User", "DevToken");
+        }
+
+        return null;
     }
 }
 
@@ -65,10 +79,13 @@ public static class GymEndpoints
 
         group.MapGet("/", async (HttpContext ctx, IRequestAccountResolver auth, IGymRepository gyms, CancellationToken ct) =>
         {
-            if (!auth.TryResolve(ctx, out Guid accountId))
+            AuthenticatedCaller? caller = await auth.ResolveAsync(ctx, ct);
+            if (caller is null)
+            {
                 return Results.Unauthorized();
+            }
 
-            return Results.Ok(await gyms.ListVisibleGymsAsync(accountId, ct));
+            return Results.Ok(await gyms.ListVisibleGymsAsync(caller.AccountId, ct));
         });
 
         group.MapGet("/match", async (
@@ -80,10 +97,13 @@ public static class GymEndpoints
             double? lon,
             CancellationToken ct) =>
         {
-            if (!auth.TryResolve(ctx, out Guid accountId))
+            AuthenticatedCaller? caller = await auth.ResolveAsync(ctx, ct);
+            if (caller is null)
+            {
                 return Results.Unauthorized();
+            }
 
-            GymRecord? match = await gyms.FindBestMatchAsync(accountId, wifiSsid, lat, lon, ct);
+            GymRecord? match = await gyms.FindBestMatchAsync(caller.AccountId, wifiSsid, lat, lon, ct);
             return match is null ? Results.NotFound() : Results.Ok(match);
         });
 
@@ -95,12 +115,15 @@ public static class GymEndpoints
             IGymRepository gyms,
             CancellationToken ct) =>
         {
-            if (!auth.TryResolve(ctx, out Guid accountId))
+            AuthenticatedCaller? caller = await auth.ResolveAsync(ctx, ct);
+            if (caller is null)
+            {
                 return Results.Unauthorized();
+            }
 
-            await accounts.EnsureAccountAsync(accountId, $"dev:{accountId:D}", null, ct);
+            await accounts.EnsureAccountAsync(caller.AccountId, caller.Subject, caller.DisplayName, ct);
             GymRecord created = await gyms.CreateGymAsync(
-                accountId, body.Name, body.Visibility, body.WifiSsid,
+                caller.AccountId, body.Name, body.Visibility, body.WifiSsid,
                 body.Latitude, body.Longitude, body.GeofenceRadiusMeters, body.Notes, ct);
 
             return Results.Created($"/api/gyms/{created.GymId}", created);
@@ -114,8 +137,10 @@ public static class GymEndpoints
             IGymRepository gyms,
             CancellationToken ct) =>
         {
-            if (!auth.TryResolve(ctx, out _))
+            if (await auth.ResolveAsync(ctx, ct) is null)
+            {
                 return Results.Unauthorized();
+            }
 
             bool updated = await gyms.PinGymLocationAsync(gymId, body.Latitude, body.Longitude, body.GeofenceRadiusMeters, ct);
             return updated ? Results.NoContent() : Results.NotFound();
@@ -128,8 +153,10 @@ public static class GymEndpoints
             IGymRepository gyms,
             CancellationToken ct) =>
         {
-            if (!auth.TryResolve(ctx, out _))
+            if (await auth.ResolveAsync(ctx, ct) is null)
+            {
                 return Results.Unauthorized();
+            }
 
             return Results.Ok(await gyms.ListEquipmentAsync(gymId, ct));
         });
@@ -143,12 +170,15 @@ public static class GymEndpoints
             IGymRepository gyms,
             CancellationToken ct) =>
         {
-            if (!auth.TryResolve(ctx, out Guid accountId))
+            AuthenticatedCaller? caller = await auth.ResolveAsync(ctx, ct);
+            if (caller is null)
+            {
                 return Results.Unauthorized();
+            }
 
-            await accounts.EnsureAccountAsync(accountId, $"dev:{accountId:D}", null, ct);
+            await accounts.EnsureAccountAsync(caller.AccountId, caller.Subject, caller.DisplayName, ct);
             GymEquipmentRecord item = await gyms.AddEquipmentAsync(
-                gymId, body.EquipmentType, body.Label, body.Quantity, accountId, body.Notes, ct);
+                gymId, body.EquipmentType, body.Label, body.Quantity, caller.AccountId, body.Notes, ct);
             return Results.Created($"/api/gyms/{gymId}/equipment/{item.EquipmentId}", item);
         });
 
@@ -160,10 +190,13 @@ public static class GymEndpoints
             IGymRepository gyms,
             CancellationToken ct) =>
         {
-            if (!auth.TryResolve(ctx, out Guid accountId))
+            AuthenticatedCaller? caller = await auth.ResolveAsync(ctx, ct);
+            if (caller is null)
+            {
                 return Results.Unauthorized();
+            }
 
-            bool updated = await gyms.UpdateEquipmentStatusAsync(equipmentId, body.Status, accountId, body.Notes, ct);
+            bool updated = await gyms.UpdateEquipmentStatusAsync(equipmentId, body.Status, caller.AccountId, body.Notes, ct);
             return updated ? Results.NoContent() : Results.NotFound();
         });
 

@@ -19,12 +19,12 @@ public sealed class SessionHub(
 {
     private readonly ConcurrentDictionary<Guid, ManagedUserSession> _sessions = new();
 
-    public int ActiveUserCount => _sessions.Count;
+    public int ActiveUserCount => this._sessions.Count;
 
     public ManagedUserSession GetOrCreate(Guid accountId) =>
-        _sessions.GetOrAdd(accountId, id => new ManagedUserSession(id, catalog, llm, accounts, workouts, logger));
+        this._sessions.GetOrAdd(accountId, id => new ManagedUserSession(id, catalog, llm, accounts, workouts, logger));
 
-    public void Remove(Guid accountId) => _sessions.TryRemove(accountId, out _);
+    public void Remove(Guid accountId) => this._sessions.TryRemove(accountId, out _);
 }
 
 public sealed class ManagedUserSession(
@@ -72,12 +72,14 @@ public sealed class ManagedUserSession(
         bool shouldOpenDbSession;
         Guid? gymId;
 
-        lock (_gate)
+        lock (this._gate)
         {
             if (req.HasGymId && Guid.TryParse(req.GymId, out Guid parsedGym))
-                Context.GymId = parsedGym;
+            {
+                this.Context.GymId = parsedGym;
+            }
 
-            _targetDurationMin = req.HasTargetDurationMin
+            this._targetDurationMin = req.HasTargetDurationMin
                 ? (req.TargetDurationMin > 0 ? req.TargetDurationMin : null)
                 : 60;
 
@@ -85,7 +87,7 @@ public sealed class ManagedUserSession(
             foreach (CameraInfo cam in req.Cameras)
             {
                 byte slot = (byte)cam.CameraSlot;
-                Context.Cameras[slot] = new CameraSensorState(
+                this.Context.Cameras[slot] = new CameraSensorState(
                     slot,
                     cam.DeviceId,
                     MapAngleHint(cam.AngleHint),
@@ -94,8 +96,8 @@ public sealed class ManagedUserSession(
                     LastSeenAt: now);
             }
 
-            shouldOpenDbSession = !_dbSessionOpened;
-            gymId = Context.GymId;
+            shouldOpenDbSession = !this._dbSessionOpened;
+            gymId = this.Context.GymId;
         }
 
         if (shouldOpenDbSession && accounts is not null && workouts is not null)
@@ -103,8 +105,11 @@ public sealed class ManagedUserSession(
             try
             {
                 await accounts.EnsureAccountAsync(accountId, $"dev:{accountId:D}", null, ct);
-                await workouts.OpenSessionAsync(accountId, Context.StartedAt, gymId, ct);
-                lock (_gate) _dbSessionOpened = true;
+                await workouts.OpenSessionAsync(accountId, this.Context.StartedAt, gymId, ct);
+                lock (this._gate)
+                {
+                    this._dbSessionOpened = true;
+                }
             }
             catch (Exception ex)
             {
@@ -115,15 +120,15 @@ public sealed class ManagedUserSession(
         return new RegisterSessionResponse
         {
             CorrelationId = req.CorrelationId,
-            SessionId = SessionId.ToString("D"),
-            SessionStartEpochMs = Context.StartedAt.ToUnixTimeMilliseconds(),
+            SessionId = this.SessionId.ToString("D"),
+            SessionStartEpochMs = this.Context.StartedAt.ToUnixTimeMilliseconds(),
         };
     }
 
     public (StartSetResponse? Response, ErrorResponse? Error, IReadOnlyList<SensorControl> SensorControls)
         StartSet(StartSetRequest req)
     {
-        lock (_gate)
+        lock (this._gate)
         {
             if (!catalog.TryGet(req.ExerciseId, out ExerciseDefinition exercise))
             {
@@ -137,31 +142,33 @@ public sealed class ManagedUserSession(
             DateTimeOffset setStart = req.HasClientTimestampMs && req.ClientTimestampMs > 0
                 ? DateTimeOffset.FromUnixTimeMilliseconds(req.ClientTimestampMs)
                 : DateTimeOffset.UtcNow;
-            if (setStart < Context.StartedAt)
-                setStart = Context.StartedAt.AddMilliseconds(1);
+            if (setStart < this.Context.StartedAt)
+            {
+                setStart = this.Context.StartedAt.AddMilliseconds(1);
+            }
 
-            _activeExercise = exercise;
-            _activeRequiredJoints = exercise.RequiredJoints
+            this._activeExercise = exercise;
+            this._activeRequiredJoints = exercise.RequiredJoints
                 .Select(PoseLandmarks.GetIndex)
                 .ToArray();
-            _repStateMachine = new RepStateMachine(exercise);
-            _activeSetStartedAt = setStart;
-            _activeWeightKg = req.HasWeightKg ? (decimal)req.WeightKg : null;
-            _activeTargetReps = req.HasTargetReps ? req.TargetReps : null;
-            _activeSetMaxCameras = Math.Max(1, Context.Cameras.Count);
-            _completedRepsInCurrentSet.Clear();
+            this._repStateMachine = new RepStateMachine(exercise);
+            this._activeSetStartedAt = setStart;
+            this._activeWeightKg = req.HasWeightKg ? (decimal)req.WeightKg : null;
+            this._activeTargetReps = req.HasTargetReps ? req.TargetReps : null;
+            this._activeSetMaxCameras = Math.Max(1, this.Context.Cameras.Count);
+            this._completedRepsInCurrentSet.Clear();
 
-            Context.ActiveExerciseId = exercise.Id;
-            Context.CompletedRepsInSet = 0;
+            this.Context.ActiveExerciseId = exercise.Id;
+            this.Context.CompletedRepsInSet = 0;
 
-            var resp = new StartSetResponse
+            StartSetResponse resp = new()
             {
                 CorrelationId = req.CorrelationId,
                 ExerciseId = exercise.Id,
             };
             resp.RequiredJoints.AddRange(exercise.RequiredJoints);
 
-            var controls = BuildSensorControls(SensorMode.Active, targetFps: 20);
+            List<SensorControl> controls = this.BuildSensorControls(SensorMode.Active, targetFps: 20);
             return (resp, null, controls);
         }
     }
@@ -173,27 +180,29 @@ public sealed class ManagedUserSession(
         CoachDebriefRequest? debriefRequest = null;
         IReadOnlyList<SensorControl> controls;
 
-        lock (_gate)
+        lock (this._gate)
         {
             DateTimeOffset setEnd = req.HasClientTimestampMs && req.ClientTimestampMs > 0
                 ? DateTimeOffset.FromUnixTimeMilliseconds(req.ClientTimestampMs)
                 : DateTimeOffset.UtcNow;
 
-            if (_activeExercise is not null && _activeSetStartedAt is not null)
+            if (this._activeExercise is not null && this._activeSetStartedAt is not null)
             {
-                DateTimeOffset setStart = _activeSetStartedAt.Value;
+                DateTimeOffset setStart = this._activeSetStartedAt.Value;
                 if (setEnd <= setStart)
+                {
                     setEnd = setStart.AddSeconds(1);
+                }
 
-                var repsCopy = _completedRepsInCurrentSet.ToArray();
+                CompletedRepPayload[] repsCopy = [.. this._completedRepsInCurrentSet];
                 bool highFatigue = DetectHighFatigue(repsCopy);
                 string[] allFlags = repsCopy
                     .SelectMany(r => JsonSerializer.Deserialize<string[]>(r.FormFlagsJson) ?? [])
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToArray();
 
-                int? actualRestSec = _lastSetEndedAt is not null
-                    ? Math.Max(0, (int)(setStart - _lastSetEndedAt.Value).TotalSeconds)
+                int? actualRestSec = this._lastSetEndedAt is not null
+                    ? Math.Max(0, (int)(setStart - this._lastSetEndedAt.Value).TotalSeconds)
                     : null;
 
                 string summaryJson = JsonSerializer.Serialize(new
@@ -206,24 +215,24 @@ public sealed class ManagedUserSession(
 
                 commitPayload = new CompletedSetPayload(
                     AccountId: accountId,
-                    SessionStart: Context.StartedAt,
+                    SessionStart: this.Context.StartedAt,
                     SetStart: setStart,
                     SetEnd: setEnd,
-                    ExerciseId: _activeExercise.Id,
-                    WeightKg: _activeWeightKg,
-                    TargetReps: _activeTargetReps,
+                    ExerciseId: this._activeExercise.Id,
+                    WeightKg: this._activeWeightKg,
+                    TargetReps: this._activeTargetReps,
                     Rpe: req.HasRpe ? (decimal)req.Rpe : null,
-                    CameraCount: _activeSetMaxCameras,
+                    CameraCount: this._activeSetMaxCameras,
                     MetricsSummaryJson: summaryJson,
                     Reps: repsCopy);
 
-                int? remainingMin = _targetDurationMin is not null
-                    ? Math.Max(0, _targetDurationMin.Value - (int)(setEnd - Context.StartedAt).TotalMinutes)
+                int? remainingMin = this._targetDurationMin is not null
+                    ? Math.Max(0, this._targetDurationMin.Value - (int)(setEnd - this.Context.StartedAt).TotalMinutes)
                     : null;
                 debriefRequest = new CoachDebriefRequest(
-                    ExerciseId: _activeExercise.Id,
-                    WeightKg: _activeWeightKg,
-                    TargetReps: _activeTargetReps,
+                    ExerciseId: this._activeExercise.Id,
+                    WeightKg: this._activeWeightKg,
+                    TargetReps: this._activeTargetReps,
                     Rpe: req.HasRpe ? (decimal)req.Rpe : null,
                     CompletedReps: repsCopy.Length,
                     ActualRestSec: actualRestSec,
@@ -231,32 +240,35 @@ public sealed class ManagedUserSession(
                     FormFlags: allFlags,
                     RemainingSessionMinutes: remainingMin);
 
-                _lastSetEndedAt = setEnd;
+                this._lastSetEndedAt = setEnd;
             }
 
-            _activeExercise = null;
-            _activeRequiredJoints = DefaultRequiredJoints;
-            _repStateMachine = null;
-            _activeSetStartedAt = null;
-            _completedRepsInCurrentSet.Clear();
-            Context.ActiveExerciseId = null;
+            this._activeExercise = null;
+            this._activeRequiredJoints = DefaultRequiredJoints;
+            this._repStateMachine = null;
+            this._activeSetStartedAt = null;
+            this._completedRepsInCurrentSet.Clear();
+            this.Context.ActiveExerciseId = null;
 
-            controls = BuildSensorControls(SensorMode.Idle, targetFps: 1);
+            controls = this.BuildSensorControls(SensorMode.Idle, targetFps: 1);
         }
 
         if (commitPayload is not null && workouts is not null)
         {
             try
             {
-                if (!_dbSessionOpened && accounts is not null)
+                if (!this._dbSessionOpened && accounts is not null)
                 {
                     await accounts.EnsureAccountAsync(accountId, $"dev:{accountId:D}", null, ct);
-                    await workouts.OpenSessionAsync(accountId, Context.StartedAt, Context.GymId, ct);
-                    lock (_gate) _dbSessionOpened = true;
+                    await workouts.OpenSessionAsync(accountId, this.Context.StartedAt, this.Context.GymId, ct);
+                    lock (this._gate)
+                    {
+                        this._dbSessionOpened = true;
+                    }
                 }
 
                 await workouts.CommitCompletedSetAsync(commitPayload, ct);
-                await workouts.TouchSessionHeartbeatAsync(accountId, Context.StartedAt, DateTimeOffset.UtcNow, ct);
+                await workouts.TouchSessionHeartbeatAsync(accountId, this.Context.StartedAt, DateTimeOffset.UtcNow, ct);
             }
             catch (Exception ex)
             {
@@ -271,7 +283,11 @@ public sealed class ManagedUserSession(
             if (debrief is not null && !string.IsNullOrWhiteSpace(debrief.Text))
             {
                 uint cueId;
-                lock (_gate) cueId = ++_nextCueId;
+                lock (this._gate)
+                {
+                    cueId = ++this._nextCueId;
+                }
+
                 debriefCue = new CoachCue
                 {
                     CueId = cueId,
@@ -291,26 +307,34 @@ public sealed class ManagedUserSession(
     public async Task<CoachCue?> HandleVoiceQueryAsync(VoiceQueryRequest req, CancellationToken ct = default)
     {
         if (!llm.IsEnabled || string.IsNullOrWhiteSpace(req.Transcript))
+        {
             return null;
+        }
 
         string ctxJson;
-        lock (_gate)
+        lock (this._gate)
         {
             ctxJson = JsonSerializer.Serialize(new
             {
-                activeExercise = Context.ActiveExerciseId,
-                completedRepsInSet = Context.CompletedRepsInSet,
-                cameraCount = Context.Cameras.Count,
-                elapsedMinutes = (int)(DateTimeOffset.UtcNow - Context.StartedAt).TotalMinutes,
+                activeExercise = this.Context.ActiveExerciseId,
+                completedRepsInSet = this.Context.CompletedRepsInSet,
+                cameraCount = this.Context.Cameras.Count,
+                elapsedMinutes = (int)(DateTimeOffset.UtcNow - this.Context.StartedAt).TotalMinutes,
             });
         }
 
         string? answer = await llm.AnswerVoiceQueryAsync(req.Transcript, ctxJson, ct);
         if (string.IsNullOrWhiteSpace(answer))
+        {
             return null;
+        }
 
         uint cueId;
-        lock (_gate) cueId = ++_nextCueId;
+        lock (this._gate)
+        {
+            cueId = ++this._nextCueId;
+        }
+
         return new CoachCue
         {
             CueId = cueId,
@@ -318,67 +342,75 @@ public sealed class ManagedUserSession(
             Text = answer.Trim(),
             Severity = CueSeverity.Info,
             AudioFocus = AudioFocusMode.Pause,
-            RepCount = Context.CompletedRepsInSet,
+            RepCount = this.Context.CompletedRepsInSet,
             HasAudioStream = false,
         };
     }
 
     public IReadOnlyList<CoachCue> IngestPoseFrame(PoseFrame frame)
     {
-        lock (_gate)
+        lock (this._gate)
         {
             DateTimeOffset now = DateTimeOffset.UtcNow;
-            Context.LastHeartbeatAt = now;
+            this.Context.LastHeartbeatAt = now;
 
             string existingDevice = "unknown";
-            string angleHint = "auto";
-            if (Context.Cameras.TryGetValue(frame.CameraSlot, out CameraSensorState? prev))
+            CameraAngle angleHint = CameraAngle.Any;
+            if (this.Context.Cameras.TryGetValue(frame.CameraSlot, out CameraSensorState? prev))
             {
                 existingDevice = prev.DeviceId;
                 angleHint = prev.AngleHint;
             }
 
-            Context.Cameras[frame.CameraSlot] = new CameraSensorState(
+            this.Context.Cameras[frame.CameraSlot] = new CameraSensorState(
                 frame.CameraSlot,
                 existingDevice,
                 angleHint,
                 frame.FrameSeq,
                 frame.TargetScore,
                 now);
-            _activeSetMaxCameras = Math.Max(_activeSetMaxCameras, Context.Cameras.Count);
+            this._activeSetMaxCameras = Math.Max(this._activeSetMaxCameras, this.Context.Cameras.Count);
 
-            float score = _fusion.ScoreFrame(frame, _activeRequiredJoints);
-            _scores[frame.CameraSlot] = score;
-            CameraSelectionResult selection = _fusion.SelectActiveCamera(_scores);
+            float score = this._fusion.ScoreFrame(frame, this._activeRequiredJoints);
+            this._scores[frame.CameraSlot] = score;
+            CameraSelectionResult selection = this._fusion.SelectActiveCamera(this._scores);
 
-            if (_activeExercise is null ||
-                _repStateMachine is null ||
+            if (this._activeExercise is null ||
+                this._repStateMachine is null ||
                 frame.WorldLandmarks is null ||
                 selection.ActiveCameraSlot != frame.CameraSlot)
             {
                 return [];
             }
 
-            Dictionary<string, float> metrics = ExerciseMetricEvaluator.Evaluate(_activeExercise, frame.WorldLandmarks);
-            RepStepResult step = _repStateMachine.Update(frame.TsDeltaMs, metrics, angleHint);
-            Context.CompletedRepsInSet = step.CompletedRepCount;
+            Dictionary<string, float> metrics = ExerciseMetricEvaluator.Evaluate(this._activeExercise, frame.WorldLandmarks);
+            RepStepResult step = this._repStateMachine.Update(frame.TsDeltaMs, metrics, angleHint);
+            this.Context.CompletedRepsInSet = step.CompletedRepCount;
 
-            if (step.CompletedRep is not null && _activeSetStartedAt is not null)
+            if (step.CompletedRep is not null && this._activeSetStartedAt is not null)
             {
                 RepCompletedEvent rep = step.CompletedRep;
                 int totalRepMs = Math.Max(100, rep.EccentricMs + rep.ConcentricMs);
-                DateTimeOffset repEnd = Context.StartedAt.AddMilliseconds(Math.Max(1, frame.TsDeltaMs));
+                DateTimeOffset repEnd = this.Context.StartedAt.AddMilliseconds(Math.Max(1, frame.TsDeltaMs));
                 DateTimeOffset repStart = repEnd.AddMilliseconds(-totalRepMs);
 
                 // Ensure strictly contained inside [setStart, ...) and non-overlapping with previous rep.
-                if (repStart < _activeSetStartedAt.Value)
-                    repStart = _activeSetStartedAt.Value;
-                if (_completedRepsInCurrentSet.Count > 0 && repStart < _completedRepsInCurrentSet[^1].RepEnd)
-                    repStart = _completedRepsInCurrentSet[^1].RepEnd;
-                if (repEnd <= repStart)
-                    repEnd = repStart.AddMilliseconds(100);
+                if (repStart < this._activeSetStartedAt.Value)
+                {
+                    repStart = this._activeSetStartedAt.Value;
+                }
 
-                _completedRepsInCurrentSet.Add(new CompletedRepPayload(
+                if (this._completedRepsInCurrentSet.Count > 0 && repStart < this._completedRepsInCurrentSet[^1].RepEnd)
+                {
+                    repStart = this._completedRepsInCurrentSet[^1].RepEnd;
+                }
+
+                if (repEnd <= repStart)
+                {
+                    repEnd = repStart.AddMilliseconds(100);
+                }
+
+                this._completedRepsInCurrentSet.Add(new CompletedRepPayload(
                     RepStart: repStart,
                     RepEnd: repEnd,
                     RepNumber: rep.RepNumber,
@@ -391,14 +423,16 @@ public sealed class ManagedUserSession(
             }
 
             if (step.Cues.Count == 0)
+            {
                 return [];
+            }
 
-            var outbound = new List<CoachCue>(step.Cues.Count);
+            List<CoachCue> outbound = [with(step.Cues.Count)];
             foreach (TriggeredCue cue in step.Cues)
             {
-                var proto = new CoachCue
+                CoachCue proto = new()
                 {
-                    CueId = ++_nextCueId,
+                    CueId = ++this._nextCueId,
                     RuleId = cue.RuleId,
                     Text = cue.CueText,
                     Severity = MapSeverity(cue.Severity),
@@ -411,7 +445,9 @@ public sealed class ManagedUserSession(
                 foreach (string joint in cue.HighlightJoints)
                 {
                     if (PoseLandmarks.TryGetIndex(joint, out int idx))
+                    {
                         proto.HighlightJointIndices.Add(idx);
+                    }
                 }
 
                 outbound.Add(proto);
@@ -424,7 +460,9 @@ public sealed class ManagedUserSession(
     private static bool DetectHighFatigue(IReadOnlyList<CompletedRepPayload> reps)
     {
         if (reps.Count < 3)
+        {
             return false;
+        }
 
         int? firstConcentric = reps[0].ConcentricMs;
         int? lastConcentric = reps[^1].ConcentricMs;
@@ -433,11 +471,13 @@ public sealed class ManagedUserSession(
 
     private List<SensorControl> BuildSensorControls(SensorMode mode, int targetFps)
     {
-        var list = new List<SensorControl>();
-        foreach (byte slot in Context.Cameras.Keys)
+        List<SensorControl> list = [];
+        foreach (byte slot in this.Context.Cameras.Keys)
         {
             if (slot == 0)
+            {
                 continue;
+            }
 
             list.Add(new SensorControl
             {
@@ -449,25 +489,25 @@ public sealed class ManagedUserSession(
         return list;
     }
 
-    private static string MapAngleHint(CameraAngleHint hint) => hint switch
+    private static CameraAngle MapAngleHint(CameraAngleHint hint) => hint switch
     {
-        CameraAngleHint.Front => "front",
-        CameraAngleHint.Left or CameraAngleHint.Right => "side",
-        CameraAngleHint.Back => "back",
-        _ => "any",
+        CameraAngleHint.Front => CameraAngle.Front,
+        CameraAngleHint.Left or CameraAngleHint.Right => CameraAngle.Side,
+        CameraAngleHint.Back => CameraAngle.Back,
+        _ => CameraAngle.Any,
     };
 
-    private static CueSeverity MapSeverity(string s) => s.ToLowerInvariant() switch
+    private static CueSeverity MapSeverity(RuleSeverity s) => s switch
     {
-        "info" => CueSeverity.Info,
-        "stop" => CueSeverity.Stop,
+        RuleSeverity.Info => CueSeverity.Info,
+        RuleSeverity.Stop => CueSeverity.Stop,
         _ => CueSeverity.Warn,
     };
 
-    private static AudioFocusMode MapAudioFocus(string s) => s.ToLowerInvariant() switch
+    private static AudioFocusMode MapAudioFocus(RuleAudioFocus focus) => focus switch
     {
-        "none" => AudioFocusMode.None,
-        "pause" => AudioFocusMode.Pause,
+        RuleAudioFocus.None => AudioFocusMode.None,
+        RuleAudioFocus.Pause => AudioFocusMode.Pause,
         _ => AudioFocusMode.Duck,
     };
 }

@@ -9,7 +9,7 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
     public async Task<IReadOnlyList<GymRecord>> ListVisibleGymsAsync(Guid accountId, CancellationToken ct = default)
     {
         await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
-        await using var cmd = new NpgsqlCommand("""
+        await using NpgsqlCommand cmd = new("""
             SELECT gym_id, created_by_account_id, name, visibility, wifi_ssid, latitude, longitude, geofence_radius_m, notes
             FROM gym
             WHERE visibility = 'hub' OR created_by_account_id = $1
@@ -17,10 +17,12 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
             """, conn);
         cmd.Parameters.AddWithValue(accountId);
 
-        var gyms = new List<GymRecord>();
+        List<GymRecord> gyms = [];
         await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
+        {
             gyms.Add(ReadGym(reader));
+        }
 
         return gyms;
     }
@@ -37,7 +39,7 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
         CancellationToken ct = default)
     {
         await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
-        await using var cmd = new NpgsqlCommand("""
+        await using NpgsqlCommand cmd = new("""
             INSERT INTO gym (created_by_account_id, name, visibility, wifi_ssid, latitude, longitude, geofence_radius_m, notes)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
             RETURNING gym_id, created_by_account_id, name, visibility, wifi_ssid, latitude, longitude, geofence_radius_m, notes;
@@ -65,7 +67,7 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
         CancellationToken ct = default)
     {
         await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
-        await using var cmd = new NpgsqlCommand("""
+        await using NpgsqlCommand cmd = new("""
             UPDATE gym
             SET latitude = $2,
                 longitude = $3,
@@ -88,7 +90,7 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
         double? longitude,
         CancellationToken ct = default)
     {
-        IReadOnlyList<GymRecord> gyms = await ListVisibleGymsAsync(accountId, ct);
+        IReadOnlyList<GymRecord> gyms = await this.ListVisibleGymsAsync(accountId, ct);
 
         // Priority 1: WiFi SSID match (works in basement/concrete gyms)
         if (!string.IsNullOrWhiteSpace(wifiSsid))
@@ -96,7 +98,9 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
             GymRecord? ssidMatch = gyms.FirstOrDefault(g =>
                 string.Equals(g.WifiSsid, wifiSsid, StringComparison.OrdinalIgnoreCase));
             if (ssidMatch is not null)
+            {
                 return ssidMatch;
+            }
         }
 
         // Priority 2: Closest gym within geofence_radius_m via Haversine
@@ -107,7 +111,9 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
             foreach (GymRecord gym in gyms)
             {
                 if (gym.Latitude is null || gym.Longitude is null)
+                {
                     continue;
+                }
 
                 double dist = GeoMath.DistanceMeters(latitude.Value, longitude.Value, gym.Latitude.Value, gym.Longitude.Value);
                 if (dist <= gym.GeofenceRadiusMeters && dist < bestDist)
@@ -125,7 +131,7 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
     public async Task<IReadOnlyList<GymEquipmentRecord>> ListEquipmentAsync(Guid gymId, CancellationToken ct = default)
     {
         await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
-        await using var cmd = new NpgsqlCommand("""
+        await using NpgsqlCommand cmd = new("""
             SELECT equipment_id, gym_id, equipment_type, label, quantity, status, notes, updated_by_account_id
             FROM gym_equipment
             WHERE gym_id = $1
@@ -133,10 +139,12 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
             """, conn);
         cmd.Parameters.AddWithValue(gymId);
 
-        var items = new List<GymEquipmentRecord>();
+        List<GymEquipmentRecord> items = [];
         await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
+        {
             items.Add(ReadEquipment(reader));
+        }
 
         return items;
     }
@@ -153,7 +161,7 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
         await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
 
         // Ensure canonical equipment_type exists so custom machines can be added smoothly.
-        await using (var ensureType = new NpgsqlCommand("""
+        await using (NpgsqlCommand ensureType = new("""
             INSERT INTO equipment_type (equipment_type, display_name, category)
             VALUES ($1, $1, 'general')
             ON CONFLICT (equipment_type) DO NOTHING;
@@ -163,7 +171,7 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
             await ensureType.ExecuteNonQueryAsync(ct);
         }
 
-        await using var cmd = new NpgsqlCommand("""
+        await using NpgsqlCommand cmd = new("""
             INSERT INTO gym_equipment (gym_id, equipment_type, label, quantity, updated_by_account_id, notes)
             VALUES ($1, $2, $3, $4, $5, $6)
             RETURNING equipment_id, gym_id, equipment_type, label, quantity, status, notes, updated_by_account_id;
@@ -189,7 +197,7 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
         CancellationToken ct = default)
     {
         await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
-        await using var cmd = new NpgsqlCommand("""
+        await using NpgsqlCommand cmd = new("""
             UPDATE gym_equipment
             SET status = $2,
                 updated_by_account_id = $3,

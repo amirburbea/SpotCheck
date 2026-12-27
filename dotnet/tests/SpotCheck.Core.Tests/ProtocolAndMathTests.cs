@@ -10,14 +10,14 @@ public sealed class ProtocolAndMathTests
     [Fact]
     public void PoseFrame_RoundTripWithWorld_FitsIn310Bytes()
     {
-        var image = Enumerable.Range(0, PoseFrame.LandmarkCount)
+        ImageLandmark[] image = Enumerable.Range(0, PoseFrame.LandmarkCount)
             .Select(i => new ImageLandmark(i / 32f, (32 - i) / 32f, 0.9f))
             .ToArray();
-        var world = Enumerable.Range(0, PoseFrame.LandmarkCount)
+        Vector3[] world = Enumerable.Range(0, PoseFrame.LandmarkCount)
             .Select(i => new Vector3(i * 0.01f, -0.5f, 0.25f))
             .ToArray();
 
-        var input = new PoseFrame
+        PoseFrame input = new()
         {
             CameraSlot = 1,
             FrameSeq = 42,
@@ -73,7 +73,7 @@ public sealed class ProtocolAndMathTests
     public void AudioCueChunk_RoundTrip_PreservesHeaderAndPayload()
     {
         byte[] opus = [0x4F, 0x70, 0x75, 0x73, 0x01, 0x02, 0x03];
-        var chunk = new AudioCueChunk
+        AudioCueChunk chunk = new()
         {
             CueId = 77,
             ChunkIndex = 3,

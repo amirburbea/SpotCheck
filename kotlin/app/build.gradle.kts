@@ -50,4 +50,5 @@ dependencies {
     implementation(libs.androidx.window)
     implementation(libs.okhttp)
     implementation(libs.mediapipe.tasks.vision)
+    implementation(libs.androidx.biometric)
 }

@@ -10,12 +10,15 @@ public sealed class ControlProtoAndCatalogTests
 {
     private static string FindExercisesDir()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        DirectoryInfo? dir = new(AppContext.BaseDirectory);
         while (dir is not null)
         {
             string candidate = Path.Combine(dir.FullName, "exercises");
             if (Directory.Exists(candidate))
+            {
                 return candidate;
+            }
+
             dir = dir.Parent;
         }
         throw new DirectoryNotFoundException("Could not locate exercises directory.");
@@ -24,11 +27,11 @@ public sealed class ControlProtoAndCatalogTests
     [Fact]
     public void ControlProto_Edition2023_ExplicitPresenceAndFramingRoundTrip()
     {
-        var endNoRpe = new EndSetRequest { CorrelationId = 10, Notes = "clean" };
+        EndSetRequest endNoRpe = new() { CorrelationId = 10, Notes = "clean" };
         Assert.False(endNoRpe.HasRpe);
         Assert.True(endNoRpe.HasNotes);
 
-        var endWithRpe = new EndSetRequest { CorrelationId = 11, Rpe = 8.5 };
+        EndSetRequest endWithRpe = new() { CorrelationId = 11, Rpe = 8.5 };
         byte[] frame = FrameCodec.EncodeControl(MessageType.EndSetRequest, endWithRpe);
 
         Assert.Equal(MessageType.EndSetRequest, FrameCodec.ReadMessageType(frame));
@@ -45,7 +48,7 @@ public sealed class ControlProtoAndCatalogTests
         Assert.True(catalog.TryGet("back_squat", out ExerciseDefinition squat));
         Assert.Equal(4, squat.Metrics.Count);
 
-        var world = new Vector3[PoseFrame.LandmarkCount];
+        Vector3[] world = new Vector3[PoseFrame.LandmarkCount];
         // Upright standing pose with right-angle knees (hip above knee, ankle behind knee -> 90 deg)
         world[PoseLandmarks.LeftShoulder] = new Vector3(-0.2f, -1.0f, 0f);
         world[PoseLandmarks.RightShoulder] = new Vector3(0.2f, -1.0f, 0f);

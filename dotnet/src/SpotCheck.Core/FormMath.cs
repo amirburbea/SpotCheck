@@ -17,7 +17,9 @@ public static class FormMath
 
         float denom = ba.Length() * bc.Length();
         if (denom <= 1e-6f)
+        {
             return 0f;
+        }
 
         float cos = Math.Clamp(Vector3.Dot(ba, bc) / denom, -1f, 1f);
         return MathF.Acos(cos) * (180f / MathF.PI);
@@ -32,7 +34,9 @@ public static class FormMath
         Vector3 segment = to - from;
         float len = segment.Length();
         if (len <= 1e-6f)
+        {
             return 0f;
+        }
 
         Vector3 vertical = Vector3.Normalize(up ?? new Vector3(0f, -1f, 0f));
         float cos = Math.Clamp(Vector3.Dot(segment / len, vertical), -1f, 1f);

@@ -6,102 +6,87 @@ namespace SpotCheck.Brain;
 /// Watches the exercises/*.json directory and atomically reloads <see cref="ExerciseCatalog"/>
 /// after a short debounce window so edits and new lifts take effect without restarting the Brain.
 /// </summary>
-public sealed class ExerciseCatalogWatcher : IHostedService, IDisposable
+public sealed class ExerciseCatalogWatcher(
+    string directoryPath,
+    ExerciseCatalog catalog,
+    ILogger<ExerciseCatalogWatcher> logger,
+    TimeSpan? debounceDelay = null) : IHostedService, IDisposable
 {
-    private readonly string _directoryPath;
-    private readonly ExerciseCatalog _catalog;
-    private readonly ILogger<ExerciseCatalogWatcher> _logger;
-    private readonly TimeSpan _debounceDelay;
+    private readonly TimeSpan _debounceDelay = debounceDelay ?? TimeSpan.FromMilliseconds(400);
     private readonly Lock _timerGate = new();
 
     private FileSystemWatcher? _watcher;
     private Timer? _debounceTimer;
 
-    public ExerciseCatalogWatcher(
-        string directoryPath,
-        ExerciseCatalog catalog,
-        ILogger<ExerciseCatalogWatcher> logger,
-        TimeSpan? debounceDelay = null)
+    public async Task StartAsync(CancellationToken cancellationToken)
     {
-        _directoryPath = directoryPath;
-        _catalog = catalog;
-        _logger = logger;
-        _debounceDelay = debounceDelay ?? TimeSpan.FromMilliseconds(400);
-    }
-
-    public Task StartAsync(CancellationToken cancellationToken)
-    {
-        if (!Directory.Exists(_directoryPath))
+        if (!Directory.Exists(directoryPath))
         {
-            _logger.LogWarning("Exercises directory '{Dir}' does not exist; hot reload disabled.", _directoryPath);
-            return Task.CompletedTask;
+            logger.LogWarning("Exercises directory '{Dir}' does not exist; hot reload disabled.", directoryPath);
+            return;
         }
 
-        _debounceTimer = new Timer(_ => PerformReload(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        this._debounceTimer = new Timer(_ => this.PerformReload(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
 
-        _watcher = new FileSystemWatcher(_directoryPath, "*.json")
+        this._watcher = new FileSystemWatcher(directoryPath, "*.json")
         {
             NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.CreationTime,
             IncludeSubdirectories = false,
             EnableRaisingEvents = true,
         };
 
-        _watcher.Changed += OnFileEvent;
-        _watcher.Created += OnFileEvent;
-        _watcher.Deleted += OnFileEvent;
-        _watcher.Renamed += OnRenamedEvent;
-        _watcher.Error += (_, e) => _logger.LogWarning(e.GetException(), "FileSystemWatcher error on '{Dir}'.", _directoryPath);
+        this._watcher.Changed += this.OnFileEvent;
+        this._watcher.Created += this.OnFileEvent;
+        this._watcher.Deleted += this.OnFileEvent;
+        this._watcher.Renamed += this.OnRenamedEvent;
+        this._watcher.Error += (_, e) => logger.LogWarning(e.GetException(), "FileSystemWatcher error on '{Dir}'.", directoryPath);
 
-        _logger.LogInformation("Watching '{Dir}' for exercise JSON changes (debounce {Ms} ms).", _directoryPath, _debounceDelay.TotalMilliseconds);
-        return Task.CompletedTask;
+        logger.LogInformation("Watching '{Dir}' for exercise JSON changes (debounce {Ms} ms).", directoryPath, this._debounceDelay.TotalMilliseconds);
     }
 
-    public Task StopAsync(CancellationToken cancellationToken)
-    {
-        Dispose();
-        return Task.CompletedTask;
-    }
+    public async Task StopAsync(CancellationToken cancellationToken) =>
+        this.Dispose();
 
-    private void OnFileEvent(object sender, FileSystemEventArgs e) => ScheduleReload();
+    private void OnFileEvent(object sender, FileSystemEventArgs e) => this.ScheduleReload();
 
-    private void OnRenamedEvent(object sender, RenamedEventArgs e) => ScheduleReload();
+    private void OnRenamedEvent(object sender, RenamedEventArgs e) => this.ScheduleReload();
 
     private void ScheduleReload()
     {
-        lock (_timerGate)
+        lock (this._timerGate)
         {
-            _debounceTimer?.Change(_debounceDelay, Timeout.InfiniteTimeSpan);
+            this._debounceTimer?.Change(this._debounceDelay, Timeout.InfiniteTimeSpan);
         }
     }
 
     private void PerformReload()
     {
-        ExerciseReloadResult result = _catalog.ReloadFromDirectory(_directoryPath);
+        ExerciseReloadResult result = catalog.ReloadFromDirectory(directoryPath);
         if (result.Errors.Count > 0)
         {
-            _logger.LogWarning(
+            logger.LogWarning(
                 "Reloaded {Count} exercises from '{Dir}' with {ErrCount} error(s): {Errors}",
-                result.LoadedCount, _directoryPath, result.Errors.Count, string.Join("; ", result.Errors));
+                result.LoadedCount, directoryPath, result.Errors.Count, string.Join("; ", result.Errors));
         }
         else
         {
-            _logger.LogInformation("Hot-reloaded {Count} exercise definition(s) from '{Dir}'.", result.LoadedCount, _directoryPath);
+            logger.LogInformation("Hot-reloaded {Count} exercise definition(s) from '{Dir}'.", result.LoadedCount, directoryPath);
         }
     }
 
     public void Dispose()
     {
-        lock (_timerGate)
+        lock (this._timerGate)
         {
-            _debounceTimer?.Dispose();
-            _debounceTimer = null;
+            this._debounceTimer?.Dispose();
+            this._debounceTimer = null;
         }
 
-        if (_watcher is not null)
+        if (this._watcher is not null)
         {
-            _watcher.EnableRaisingEvents = false;
-            _watcher.Dispose();
-            _watcher = null;
+            this._watcher.EnableRaisingEvents = false;
+            this._watcher.Dispose();
+            this._watcher = null;
         }
     }
 }
