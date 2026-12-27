@@ -54,12 +54,12 @@ public static class GymEndpoints
     {
         RouteGroupBuilder group = app.MapGroup("/api/gyms");
 
-        group.MapGet("/", async (HttpContext ctx, IRequestAccountResolver auth, IGymRepository gyms, CancellationToken ct) =>
+        group.MapGet("/", async (HttpContext ctx, IRequestAccountResolver auth, IAccountRepository accounts, IGymRepository gyms, CancellationToken ct) =>
         {
-            AuthenticatedCaller? caller = await auth.ResolveAsync(ctx, ct);
-            if (caller is null)
+            (AccountRecord? caller, IResult? error) = await AccountEndpoints.ResolveEnrolledAccountAsync(ctx, auth, accounts, ct);
+            if (error is not null || caller is null)
             {
-                return Results.Unauthorized();
+                return error!;
             }
 
             return Results.Ok(await gyms.ListVisibleGymsAsync(caller.AccountId, ct));
@@ -68,16 +68,17 @@ public static class GymEndpoints
         group.MapGet("/match", async (
             HttpContext ctx,
             IRequestAccountResolver auth,
+            IAccountRepository accounts,
             IGymRepository gyms,
             string? wifiSsid,
             double? lat,
             double? lon,
             CancellationToken ct) =>
         {
-            AuthenticatedCaller? caller = await auth.ResolveAsync(ctx, ct);
-            if (caller is null)
+            (AccountRecord? caller, IResult? error) = await AccountEndpoints.ResolveEnrolledAccountAsync(ctx, auth, accounts, ct);
+            if (error is not null || caller is null)
             {
-                return Results.Unauthorized();
+                return error!;
             }
 
             GymRecord? match = await gyms.FindBestMatchAsync(caller.AccountId, wifiSsid, lat, lon, ct);
@@ -92,13 +93,12 @@ public static class GymEndpoints
             IGymRepository gyms,
             CancellationToken ct) =>
         {
-            AuthenticatedCaller? caller = await auth.ResolveAsync(ctx, ct);
-            if (caller is null)
+            (AccountRecord? caller, IResult? error) = await AccountEndpoints.ResolveEnrolledAccountAsync(ctx, auth, accounts, ct);
+            if (error is not null || caller is null)
             {
-                return Results.Unauthorized();
+                return error!;
             }
 
-            await accounts.EnsureAccountAsync(caller.AccountId, caller.Subject, caller.DisplayName, ct);
             GymRecord created = await gyms.CreateGymAsync(
                 caller.AccountId, body.Name, body.Visibility, body.WifiSsid,
                 body.Latitude, body.Longitude, body.GeofenceRadiusMeters, body.Notes, ct);

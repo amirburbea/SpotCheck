@@ -1,4 +1,4 @@
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { LocalAuthTokenService } from './auth-token.service';
@@ -16,6 +16,7 @@ export class AccountApiService {
 
   readonly mode = signal<ApiConnectionMode>('live');
   readonly currentProfile = signal<AccountProfile | null>(null);
+  readonly accessDenied = signal<boolean>(false);
 
   private headers(): HttpHeaders {
     const token = this.auth.getBearerToken();
@@ -28,15 +29,24 @@ export class AccountApiService {
         this.http.get<AccountProfile>('/api/account/me', { headers: this.headers() }),
       );
       this.mode.set('live');
+      this.accessDenied.set(false);
       const profile: AccountProfile = {
         ...raw,
+        role: raw.role ?? 'user',
         avatarUrl: raw.avatarUrl ?? this.oidc.oidcPictureUrl(),
         preferences: this.mergeDefaults(raw.preferences),
       };
       this.currentProfile.set(profile);
       return profile;
-    } catch {
+    } catch (err) {
+      if (err instanceof HttpErrorResponse && err.status === 403) {
+        this.mode.set('live');
+        this.accessDenied.set(true);
+        this.currentProfile.set(null);
+        throw err;
+      }
       this.mode.set('preview');
+      this.accessDenied.set(false);
       const preview = this.loadPreviewProfile();
       this.currentProfile.set(preview);
       return preview;
@@ -95,6 +105,7 @@ export class AccountApiService {
           accountId: parsed.accountId ?? '00000000-0000-0000-0000-000000000001',
           oidcIdentity: liveOidcIdentity ?? parsed.oidcIdentity ?? 'athlete@example.com',
           preferredName: parsed.preferredName ?? null,
+          role: parsed.role ?? 'owner',
           avatarUrl: livePicture ?? parsed.avatarUrl ?? null,
           preferences: this.mergeDefaults(parsed.preferences),
         };
@@ -107,6 +118,7 @@ export class AccountApiService {
       accountId: '00000000-0000-0000-0000-000000000001',
       oidcIdentity: liveOidcIdentity ?? 'athlete@example.com',
       preferredName: null,
+      role: 'owner',
       avatarUrl: livePicture,
       preferences: defaultUserPreferences(),
     };

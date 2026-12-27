@@ -29,12 +29,31 @@ export interface UserPreferences {
   injuryNotes: string;
 }
 
+export type AccountRole = 'owner' | 'admin' | 'user';
+
 export interface AccountProfile {
   accountId: string;
   oidcIdentity: string;
   preferredName: string | null;
+  role: AccountRole;
   avatarUrl?: string | null;
   preferences: UserPreferences;
+}
+
+export interface HubInvite {
+  code: string;
+  createdByAccountId: string;
+  expiresAt: string;
+  redeemedByAccountId: string | null;
+  redeemedAt: string | null;
+  createdAt: string;
+}
+
+export interface HubMember {
+  accountId: string;
+  oidcSubject: string;
+  displayName: string | null;
+  role: AccountRole;
 }
 
 export const MODALITY_OPTIONS: readonly { id: string; label: string }[] = [

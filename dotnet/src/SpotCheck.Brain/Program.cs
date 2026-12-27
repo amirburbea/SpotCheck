@@ -68,6 +68,7 @@ app.MapGet("/health", (SessionHub hub, ExerciseCatalog catalog, ICoachLlmClient 
 
 app.MapGymEndpoints();
 app.MapAccountEndpoints();
+app.MapHubAdminEndpoints();
 
 app.Map("/ws", async (HttpContext httpContext, IRequestAccountResolver auth, SessionHub hub, CancellationToken ct) =>
 {

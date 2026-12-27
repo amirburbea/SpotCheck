@@ -65,6 +65,12 @@
           <mat-icon fontSet="material-symbols-outlined">tune</mat-icon>
           <span>Profile &amp; Goals</span>
         </a>
+        @if (isAdminOrOwner()) {
+          <a mat-menu-item routerLink="/admin">
+            <mat-icon fontSet="material-symbols-outlined">admin_panel_settings</mat-icon>
+            <span>Hub Admin</span>
+          </a>
+        }
         <button mat-menu-item type="button" (click)="signOutOidc()">
           <mat-icon fontSet="material-symbols-outlined">logout</mat-icon>
           <span>Sign out</span>

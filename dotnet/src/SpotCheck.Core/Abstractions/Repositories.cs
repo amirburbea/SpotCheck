@@ -1,10 +1,34 @@
+using System.Text.Json.Serialization;
+
 namespace SpotCheck.Core.Abstractions;
+
+[JsonConverter(typeof(JsonStringEnumConverter<AccountRole>))]
+public enum AccountRole
+{
+    [JsonStringEnumMemberName("owner")]
+    Owner,
+
+    [JsonStringEnumMemberName("admin")]
+    Admin,
+
+    [JsonStringEnumMemberName("user")]
+    User,
+}
 
 public sealed record AccountRecord(
     Guid AccountId,
     string OidcSubject,
     string? DisplayName,
-    string PreferencesJson);
+    string PreferencesJson,
+    AccountRole Role = AccountRole.User);
+
+public sealed record HubInviteRecord(
+    string Code,
+    Guid CreatedByAccountId,
+    DateTimeOffset ExpiresAt,
+    Guid? RedeemedByAccountId,
+    DateTimeOffset? RedeemedAt,
+    DateTimeOffset CreatedAt);
 
 public sealed record GymRecord(
     Guid GymId,
@@ -54,7 +78,14 @@ public sealed record CompletedRepPayload(
 public interface IAccountRepository
 {
     Task<AccountRecord> EnsureAccountAsync(Guid accountId, string oidcSubject, string? displayName, CancellationToken ct = default);
+    Task<AccountRecord?> FindByAccountIdAsync(Guid accountId, CancellationToken ct = default);
+    Task<AccountRecord?> TryBootstrapOwnerAsync(Guid accountId, string oidcSubject, string? displayName, CancellationToken ct = default);
     Task<AccountRecord?> UpdatePreferencesAsync(Guid accountId, string? displayNameOverride, string preferencesJson, CancellationToken ct = default);
+    Task<IReadOnlyList<AccountRecord>> ListAccountsAsync(CancellationToken ct = default);
+    Task<AccountRecord?> UpdateRoleAsync(Guid targetAccountId, AccountRole newRole, CancellationToken ct = default);
+    Task<HubInviteRecord> CreateInviteAsync(Guid createdByAccountId, TimeSpan ttl, CancellationToken ct = default);
+    Task<IReadOnlyList<HubInviteRecord>> ListInvitesAsync(CancellationToken ct = default);
+    Task<AccountRecord?> RedeemInviteAsync(string code, Guid accountId, string oidcSubject, string? displayName, CancellationToken ct = default);
 }
 
 public interface IGymRepository

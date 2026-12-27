@@ -7,9 +7,22 @@ CREATE TABLE account (
   account_id      uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   oidc_subject text UNIQUE NOT NULL,
   display_name text,
+  role         text NOT NULL DEFAULT 'user'
+               CHECK (role IN ('owner', 'admin', 'user')),
   preferences  jsonb NOT NULL DEFAULT '{}'::jsonb,
   created_at   timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE TABLE hub_invite (
+  code                   text PRIMARY KEY,
+  created_by_account_id  uuid NOT NULL REFERENCES account(account_id) ON DELETE CASCADE,
+  expires_at             timestamptz NOT NULL,
+  redeemed_by_account_id uuid REFERENCES account(account_id) ON DELETE SET NULL,
+  redeemed_at            timestamptz,
+  created_at             timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_hub_invite_expires ON hub_invite (expires_at);
 
 CREATE TABLE gym (
   gym_id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),

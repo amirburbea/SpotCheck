@@ -51,11 +51,22 @@ export class App implements OnInit {
     return label.length > 0 ? label[0].toUpperCase() : 'A';
   });
 
+  readonly isAdminOrOwner = computed(() => {
+    const role = this.profile()?.role;
+    return role === 'owner' || role === 'admin';
+  });
+
   async ngOnInit(): Promise<void> {
     this.restoreColorScheme();
     await this.oidc.init();
     if (this.oidc.isSignedIn()) {
-      await this.accountApi.getProfile();
+      try {
+        await this.accountApi.getProfile();
+      } catch {
+        if (this.accountApi.accessDenied()) {
+          await this.router.navigateByUrl('/enroll', { replaceUrl: true });
+        }
+      }
     }
   }
 

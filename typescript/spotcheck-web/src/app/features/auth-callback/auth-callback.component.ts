@@ -63,7 +63,14 @@ export class AuthCallbackComponent implements OnInit {
   async ngOnInit(): Promise<void> {
     const ok = await this.oidc.completeSignInCallback();
     if (ok) {
-      await this.accountApi.getProfile();
+      try {
+        await this.accountApi.getProfile();
+      } catch {
+        if (this.accountApi.accessDenied()) {
+          await this.router.navigateByUrl('/enroll', { replaceUrl: true });
+          return;
+        }
+      }
       let target = '/gyms';
       try {
         const saved = window.sessionStorage.getItem(RETURN_URL_KEY);
