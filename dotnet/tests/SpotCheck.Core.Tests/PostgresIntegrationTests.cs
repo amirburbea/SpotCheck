@@ -18,6 +18,123 @@ public sealed class PostgresIntegrationTests
         Assert.InRange(dist, 105.0, 115.0);
     }
 
+    private static async Task<long> CountAsync(NpgsqlDataSource ds, string table, string column, Guid id)
+    {
+        await using NpgsqlCommand cmd = ds.CreateCommand($"SELECT count(*) FROM {table} WHERE {column} = $1;");
+        cmd.Parameters.AddWithValue(id);
+        return (long)(await cmd.ExecuteScalarAsync())!;
+    }
+
+    // The app has no way to make an owner, so tests do it the way an operator would.
+    private static async Task SetRoleAsync(NpgsqlDataSource ds, Guid accountId, string role)
+    {
+        await using NpgsqlCommand cmd = ds.CreateCommand("UPDATE account SET role = $2 WHERE account_id = $1;");
+        cmd.Parameters.AddWithValue(accountId);
+        cmd.Parameters.AddWithValue(role);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    [Fact]
+    public async Task DeleteAccount_RemovesPersonalData_KeepsSharedGym_AndAllowsRejoining()
+    {
+        await using NpgsqlDataSource ds = new NpgsqlDataSourceBuilder(ConnStr).Build();
+        PostgresAccountRepository accounts = new(ds);
+        PostgresGymRepository gyms = new(ds);
+        PostgresWorkoutRepository workouts = new(ds);
+        Guid admin = Guid.NewGuid();
+        Guid member = Guid.NewGuid();
+        await accounts.EnsureAccountAsync(admin, $"test:{admin:N}", "Admin");
+        HubInviteRecord invite = await accounts.CreateInviteAsync(admin, TimeSpan.FromHours(1));
+        GymRecord? shared = null;
+        try
+        {
+            // A brand-new lifter can join, and the code works only once.
+            Assert.NotNull(await accounts.RedeemInviteAsync(invite.Code, member, $"test:{member:N}", "Member"));
+            Assert.Null(await accounts.RedeemInviteAsync(invite.Code, Guid.NewGuid(), $"test:{Guid.NewGuid():N}", "Late"));
+
+            shared = await gyms.CreateGymAsync(member, "Shared", "hub", null, null, null, 150, null);
+            GymRecord personal = await gyms.CreateGymAsync(member, "Garage", "private", null, null, null, 150, null);
+            Assert.NotNull(await gyms.AddEquipmentAsync(personal.GymId, "barbell_rack", "Rack", 1, member, null));
+            await accounts.CreateInviteAsync(member, TimeSpan.FromHours(1));
+            foreach (Guid lifter in new[] { admin, member })
+            {
+                DateTimeOffset start = DateTimeOffset.UtcNow.AddMinutes(-10);
+                await workouts.OpenSessionAsync(lifter, start, lifter == member ? personal.GymId : null);
+                await workouts.CommitCompletedSetAsync(new CompletedSetPayload(
+                    lifter, start, start.AddMinutes(1), start.AddMinutes(2), "back_squat", 60m, 5, null, 1, "{}",
+                    [new CompletedRepPayload(start.AddSeconds(65), start.AddSeconds(68), 1, 1500, 1000, 90m, 170m, 0.9m, "[]")]));
+            }
+
+            Assert.True(await accounts.DeleteAccountAsync(member));
+
+            foreach (string table in new[] { "account", "workout_session", "exercise_set", "exercise_rep" })
+            {
+                Assert.Equal(0L, await CountAsync(ds, table, "account_id", member));
+                Assert.Equal(1L, await CountAsync(ds, table, "account_id", admin));
+            }
+
+            Assert.Equal(0L, await CountAsync(ds, "gym", "gym_id", personal.GymId));
+            Assert.Equal(1L, await CountAsync(ds, "gym", "gym_id", shared.GymId));
+            Assert.Equal(0L, await CountAsync(ds, "gym", "created_by_account_id", member));
+            Assert.Equal(0L, await CountAsync(ds, "hub_invite", "created_by_account_id", member));
+            Assert.False(await accounts.DeleteAccountAsync(member));
+
+            // With its creator gone, only an owner can archive the shared gym.
+            Assert.False(await gyms.ArchiveGymAsync(shared.GymId, admin));
+            await SetRoleAsync(ds, admin, "owner");
+            Assert.True(await gyms.ArchiveGymAsync(shared.GymId, admin));
+
+            // The used code stays used; rejoining takes a new one and starts empty.
+            Assert.Null(await accounts.RedeemInviteAsync(invite.Code, member, $"test:{member:N}", "Member"));
+            Assert.Null(await accounts.FindByAccountIdAsync(member));
+            HubInviteRecord second = await accounts.CreateInviteAsync(admin, TimeSpan.FromHours(1));
+            Assert.NotNull(await accounts.RedeemInviteAsync(second.Code, member, $"test:{member:N}", "Member"));
+        }
+        finally
+        {
+            await SetRoleAsync(ds, admin, "user");
+            await accounts.DeleteAccountAsync(member);
+            await accounts.DeleteAccountAsync(admin);
+            if (shared is not null)
+            {
+                await using NpgsqlCommand cmd = ds.CreateCommand("DELETE FROM gym WHERE gym_id = $1;");
+                cmd.Parameters.AddWithValue(shared.GymId);
+                await cmd.ExecuteNonQueryAsync();
+            }
+        }
+    }
+
+    [Fact]
+    public async Task DeleteAccount_NeverDeletesAnOwner()
+    {
+        await using NpgsqlDataSource ds = new NpgsqlDataSourceBuilder(ConnStr).Build();
+        PostgresAccountRepository accounts = new(ds);
+        Guid[] owners = [Guid.NewGuid(), Guid.NewGuid()];
+        foreach (Guid owner in owners)
+        {
+            await accounts.EnsureAccountAsync(owner, $"test:{owner:N}", "Owner");
+            await SetRoleAsync(ds, owner, "owner");
+        }
+
+        try
+        {
+            foreach (Guid owner in owners)
+            {
+                Assert.False(await accounts.DeleteAccountAsync(owner));
+                Assert.Null(await accounts.UpdateRoleAsync(owner, AccountRole.User));
+                Assert.Equal(AccountRole.Owner, (await accounts.FindByAccountIdAsync(owner))?.Role);
+            }
+        }
+        finally
+        {
+            foreach (Guid owner in owners)
+            {
+                await SetRoleAsync(ds, owner, "user");
+                Assert.True(await accounts.DeleteAccountAsync(owner));
+            }
+        }
+    }
+
     [Fact]
     public async Task SharedGym_GpsPinning_AndTemporalPeriodConstraints_WorkEndToEnd()
     {

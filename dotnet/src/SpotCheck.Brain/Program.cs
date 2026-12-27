@@ -127,6 +127,10 @@ app.Map("/ws", async (
         return;
     }
 
+    CancellationToken accountRemoved = hub.AccountRemoved(caller.AccountId);
+    using CancellationTokenSource connectionCts = CancellationTokenSource.CreateLinkedTokenSource(ct, accountRemoved);
+    ct = connectionCts.Token;
+
     IAccountRepository? accounts = httpContext.RequestServices.GetService<IAccountRepository>();
     if (accounts is not null)
     {
@@ -285,6 +289,11 @@ app.Map("/ws", async (
                 }
             }
         }
+    }
+    catch (OperationCanceledException) when (accountRemoved.IsCancellationRequested)
+    {
+        // An admin deleted this account; cancelling the read has already dropped the socket.
+        recorder.RecordSessionEnded(session.SessionId);
     }
     finally
     {

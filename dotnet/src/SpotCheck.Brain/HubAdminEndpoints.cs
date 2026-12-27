@@ -66,7 +66,7 @@ public static class HubAdminEndpoints
 
             if (caller.Role is not (AccountRole.Owner or AccountRole.Admin))
             {
-                return Results.Forbid();
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
             }
 
             return Results.Ok(await accounts.ListInvitesAsync(ct));
@@ -88,7 +88,7 @@ public static class HubAdminEndpoints
 
             if (caller.Role is not (AccountRole.Owner or AccountRole.Admin))
             {
-                return Results.Forbid();
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
             }
 
             int hours = Math.Clamp(body.ExpiresInHours, 1, 24 * 14);
@@ -111,7 +111,7 @@ public static class HubAdminEndpoints
 
             if (caller.Role is not (AccountRole.Owner or AccountRole.Admin))
             {
-                return Results.Forbid();
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
             }
 
             IReadOnlyList<AccountRecord> list = await accounts.ListAccountsAsync(ct);
@@ -138,7 +138,7 @@ public static class HubAdminEndpoints
 
             if (caller.Role is not (AccountRole.Owner or AccountRole.Admin))
             {
-                return Results.Forbid();
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
             }
 
             if (body.Role == AccountRole.Owner)
@@ -163,8 +163,55 @@ public static class HubAdminEndpoints
 
             AccountRecord? updated = await accounts.UpdateRoleAsync(targetAccountId, body.Role, ct);
             return updated is null
-                ? Results.Forbid()
+                ? Results.StatusCode(StatusCodes.Status403Forbidden)
                 : Results.Ok(new HubMemberResponse(updated.AccountId, updated.OidcSubject, updated.DisplayName, updated.Role));
+        });
+
+        // Owner / Admin: permanently delete another member (owner is strictly protected)
+        group.MapDelete("/members/{targetAccountId:guid}", async (
+            Guid targetAccountId,
+            HttpContext ctx,
+            IRequestAccountResolver auth,
+            IAccountRepository accounts,
+            SessionHub hub,
+            CancellationToken ct) =>
+        {
+            (AccountRecord? caller, IResult? error) = await AccountEndpoints.ResolveEnrolledAccountAsync(ctx, auth, accounts, ct);
+            if (error is not null || caller is null)
+            {
+                return error!;
+            }
+
+            if (caller.Role is not (AccountRole.Owner or AccountRole.Admin))
+            {
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
+
+            if (targetAccountId == caller.AccountId)
+            {
+                return Results.BadRequest(new { code = "CANNOT_DELETE_SELF", message = "You cannot delete your own account here." });
+            }
+
+            AccountRecord? target = await accounts.FindByAccountIdAsync(targetAccountId, ct);
+            if (target is null)
+            {
+                return Results.NotFound();
+            }
+
+            if (target.Role == AccountRole.Owner)
+            {
+                return Results.Json(
+                    new { code = "OWNER_PROTECTED", message = "An owner cannot be deleted." },
+                    statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            if (!await accounts.DeleteAccountAsync(targetAccountId, ct))
+            {
+                return Results.NotFound();
+            }
+
+            hub.RemoveAccount(targetAccountId);
+            return Results.NoContent();
         });
 
         return app;

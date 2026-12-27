@@ -83,6 +83,10 @@ public interface IAccountRepository
     Task<AccountRecord?> UpdatePreferencesAsync(Guid accountId, string? displayNameOverride, string preferencesJson, CancellationToken ct = default);
     Task<IReadOnlyList<AccountRecord>> ListAccountsAsync(CancellationToken ct = default);
     Task<AccountRecord?> UpdateRoleAsync(Guid targetAccountId, AccountRole newRole, CancellationToken ct = default);
+    /// <summary>
+    /// Permanently deletes an account with its workouts, private gyms and invites. Returns false if it does not exist or is an owner.
+    /// </summary>
+    Task<bool> DeleteAccountAsync(Guid targetAccountId, CancellationToken ct = default);
     Task<HubInviteRecord> CreateInviteAsync(Guid createdByAccountId, TimeSpan ttl, CancellationToken ct = default);
     Task<IReadOnlyList<HubInviteRecord>> ListInvitesAsync(CancellationToken ct = default);
     Task<AccountRecord?> RedeemInviteAsync(string code, Guid accountId, string oidcSubject, string? displayName, CancellationToken ct = default);

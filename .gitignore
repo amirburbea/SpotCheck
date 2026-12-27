@@ -41,3 +41,4 @@ models/
 *.task
 *.tflite
 *.opus
+backups/

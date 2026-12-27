@@ -9,6 +9,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { AccountApiService } from '../../core/account-api.service';
 import { AccountRole, HubInvite, HubMember } from '../../core/account.models';
 import { HubAdminApiService } from '../../core/hub-admin-api.service';
 
@@ -111,8 +112,8 @@ import { HubAdminApiService } from '../../core/hub-admin-api.service';
         <mat-card appearance="outlined" class="admin-card">
           <h2 class="section-heading">Hub members ({{ members().length }})</h2>
           <p class="card-hint">
-            Admins can promote users to admin or downgrade admins to user. Owners are protected
-            and cannot be downgraded.
+            Admins can change roles and delete other members. Owners are protected and cannot be
+            downgraded or deleted.
           </p>
 
           <div class="list">
@@ -131,7 +132,26 @@ import { HubAdminApiService } from '../../core/hub-admin-api.service';
                 </div>
 
                 <div class="row-actions">
-                  @if (member.role === 'owner') {
+                  @if (confirmingDelete() === member.accountId) {
+                    <span class="delete-warning">Delete this member and all their workouts? This can't be undone.</span>
+                    <button
+                      mat-stroked-button
+                      type="button"
+                      [disabled]="deleting()"
+                      (click)="confirmingDelete.set(null)"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      mat-flat-button
+                      type="button"
+                      class="delete-button"
+                      [disabled]="deleting()"
+                      (click)="deleteMember(member)"
+                    >
+                      Delete
+                    </button>
+                  } @else if (member.role === 'owner') {
                     <span class="locked-hint" matTooltip="Owner role is protected">
                       <mat-icon fontSet="material-symbols-outlined">shield_person</mat-icon>
                     </span>
@@ -150,6 +170,17 @@ import { HubAdminApiService } from '../../core/hub-admin-api.service';
                       (click)="setRole(member, 'user')"
                     >
                       Set to user
+                    </button>
+                  }
+                  @if (canDelete(member) && confirmingDelete() !== member.accountId) {
+                    <button
+                      mat-icon-button
+                      type="button"
+                      matTooltip="Delete member"
+                      [attr.aria-label]="'Delete ' + (member.displayName || member.oidcSubject)"
+                      (click)="confirmingDelete.set(member.accountId)"
+                    >
+                      <mat-icon fontSet="material-symbols-outlined">delete</mat-icon>
                     </button>
                   }
                 </div>
@@ -293,6 +324,20 @@ import { HubAdminApiService } from '../../core/hub-admin-api.service';
       color: var(--warn);
       border-color: color-mix(in srgb, var(--warn) 50%, var(--border));
     }
+    .row-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .delete-warning {
+      font-size: 0.82rem;
+      color: var(--danger);
+    }
+    .delete-button {
+      --mat-button-filled-container-color: var(--danger);
+    }
     .locked-hint {
       color: var(--muted);
       display: inline-flex;
@@ -307,12 +352,15 @@ import { HubAdminApiService } from '../../core/hub-admin-api.service';
 })
 export class HubAdminComponent implements OnInit {
   private readonly api = inject(HubAdminApiService);
+  private readonly accountApi = inject(AccountApiService);
   private readonly snackBar = inject(MatSnackBar);
 
   private readonly apiMode = this.api.mode;
   private readonly invites = signal<HubInvite[]>([]);
   private readonly members = signal<HubMember[]>([]);
   private readonly creating = signal<boolean>(false);
+  private readonly confirmingDelete = signal<string | null>(null);
+  private readonly deleting = signal<boolean>(false);
 
   private readonly expiryOptions = [
     { hours: 6, label: '6 hours' },
@@ -370,6 +418,28 @@ export class HubAdminComponent implements OnInit {
       this.snackBar.open('Could not update member role. Check connection or permissions.', 'Dismiss', {
         duration: 4000,
       });
+    }
+  }
+
+  private canDelete(member: HubMember): boolean {
+    return member.role !== 'owner' && member.accountId !== this.accountApi.currentProfile()?.accountId;
+  }
+
+  private async deleteMember(member: HubMember): Promise<void> {
+    this.deleting.set(true);
+    try {
+      await this.api.deleteMember(member.accountId);
+      this.members.update((list) => list.filter((m) => m.accountId !== member.accountId));
+      this.snackBar.open(`Deleted ${member.displayName || member.oidcSubject}`, 'Dismiss', {
+        duration: 2500,
+      });
+    } catch {
+      this.snackBar.open('Could not delete member. Check connection or permissions.', 'Dismiss', {
+        duration: 4000,
+      });
+    } finally {
+      this.deleting.set(false);
+      this.confirmingDelete.set(null);
     }
   }
 

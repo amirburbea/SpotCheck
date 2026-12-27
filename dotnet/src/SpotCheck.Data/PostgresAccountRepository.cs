@@ -157,6 +157,45 @@ public sealed class PostgresAccountRepository(NpgsqlDataSource dataSource) : IAc
         return ReadAccount(reader);
     }
 
+    public async Task<bool> DeleteAccountAsync(Guid targetAccountId, CancellationToken ct = default)
+    {
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+        await using NpgsqlTransaction tx = await conn.BeginTransactionAsync(ct);
+
+        // SQL-level owner protection: a rogue admin can never delete an owner row.
+        await using (NpgsqlCommand lockCmd = new("""
+            SELECT 1 FROM account WHERE account_id = $1 AND role <> 'owner' FOR UPDATE;
+            """, conn, tx))
+        {
+            lockCmd.Parameters.AddWithValue(targetAccountId);
+            if (await lockCmd.ExecuteScalarAsync(ct) is null)
+            {
+                return false;
+            }
+        }
+
+        // PERIOD foreign keys cannot cascade, so workouts go child-first. Locking the sessions first makes a set
+        // being saved right now wait, instead of slipping in between the deletes. Shared gyms stay, without a creator.
+        // Everything else cascades from the account row.
+        foreach (string sql in new[]
+        {
+            "SELECT 1 FROM workout_session WHERE account_id = $1 FOR UPDATE;",
+            "DELETE FROM exercise_rep WHERE account_id = $1;",
+            "DELETE FROM exercise_set WHERE account_id = $1;",
+            "DELETE FROM workout_session WHERE account_id = $1;",
+            "DELETE FROM gym WHERE created_by_account_id = $1 AND visibility = 'private';",
+            "DELETE FROM account WHERE account_id = $1 AND role <> 'owner';",
+        })
+        {
+            await using NpgsqlCommand cmd = new(sql, conn, tx);
+            cmd.Parameters.AddWithValue(targetAccountId);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+
+        await tx.CommitAsync(ct);
+        return true;
+    }
+
     public async Task<HubInviteRecord> CreateInviteAsync(
         Guid createdByAccountId,
         TimeSpan ttl,
@@ -217,6 +256,25 @@ public sealed class PostgresAccountRepository(NpgsqlDataSource dataSource) : IAc
         await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
         await using NpgsqlTransaction tx = await conn.BeginTransactionAsync(ct);
 
+        // The invite row references the account, so the account comes first; an unusable code rolls it back.
+        AccountRecord created;
+        await using (NpgsqlCommand insertCmd = new("""
+            INSERT INTO account (account_id, oidc_subject, display_name, role)
+            VALUES ($1, $2, $3, 'user')
+            ON CONFLICT (oidc_subject) DO UPDATE
+              SET display_name = COALESCE(EXCLUDED.display_name, account.display_name)
+            RETURNING account_id, oidc_subject, display_name, preferences::text, role;
+            """, conn, tx))
+        {
+            insertCmd.Parameters.AddWithValue(accountId);
+            insertCmd.Parameters.AddWithValue(oidcSubject);
+            insertCmd.Parameters.AddWithValue((object?)displayName ?? DBNull.Value);
+
+            await using NpgsqlDataReader reader = await insertCmd.ExecuteReaderAsync(ct);
+            await reader.ReadAsync(ct);
+            created = ReadAccount(reader);
+        }
+
         await using (NpgsqlCommand claimCmd = new("""
             UPDATE hub_invite
             SET redeemed_by_account_id = $2,
@@ -234,24 +292,6 @@ public sealed class PostgresAccountRepository(NpgsqlDataSource dataSource) : IAc
                 await tx.RollbackAsync(ct);
                 return null;
             }
-        }
-
-        AccountRecord created;
-        await using (NpgsqlCommand insertCmd = new("""
-            INSERT INTO account (account_id, oidc_subject, display_name, role)
-            VALUES ($1, $2, $3, 'user')
-            ON CONFLICT (oidc_subject) DO UPDATE
-              SET display_name = COALESCE(EXCLUDED.display_name, account.display_name)
-            RETURNING account_id, oidc_subject, display_name, preferences::text, role;
-            """, conn, tx))
-        {
-            insertCmd.Parameters.AddWithValue(accountId);
-            insertCmd.Parameters.AddWithValue(oidcSubject);
-            insertCmd.Parameters.AddWithValue((object?)displayName ?? DBNull.Value);
-
-            await using NpgsqlDataReader reader = await insertCmd.ExecuteReaderAsync(ct);
-            await reader.ReadAsync(ct);
-            created = ReadAccount(reader);
         }
 
         await tx.CommitAsync(ct);

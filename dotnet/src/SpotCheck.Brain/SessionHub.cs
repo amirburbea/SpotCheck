@@ -18,6 +18,7 @@ public sealed class SessionHub(
 {
     private readonly ConcurrentDictionary<Guid, ManagedUserSession> _sessions = new();
     private readonly ConcurrentDictionary<Guid, WorkoutSaveQueue> _saveQueues = new();
+    private readonly ConcurrentDictionary<Guid, CancellationTokenSource> _accountRemovals = new();
 
     /// <summary>How long a disconnected workout stays resumable; matches when the sweeper closes its database row.</summary>
     public TimeSpan IdleThreshold { get; init; } = StaleSessionSweeper.IdleThreshold;
@@ -57,6 +58,21 @@ public sealed class SessionHub(
     }
 
     public void Remove(Guid accountId) => this._sessions.TryRemove(accountId, out _);
+
+    /// <summary>Cancelled when the account is deleted. Take it before checking enrollment, so a deletion in between is not missed.</summary>
+    public CancellationToken AccountRemoved(Guid accountId) =>
+        this._accountRemovals.GetOrAdd(accountId, _ => new CancellationTokenSource()).Token;
+
+    /// <summary>Disconnects a deleted account's phones and forgets its live workout.</summary>
+    public void RemoveAccount(Guid accountId)
+    {
+        this.Remove(accountId);
+        this._saveQueues.TryRemove(accountId, out _);
+        if (this._accountRemovals.TryRemove(accountId, out CancellationTokenSource? removal))
+        {
+            removal.Cancel();
+        }
+    }
 }
 
 public sealed class ManagedUserSession(

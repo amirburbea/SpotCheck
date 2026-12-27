@@ -96,7 +96,11 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
             SET archived_at = now()
             WHERE gym_id = $1
               AND archived_at IS NULL
-              AND created_by_account_id = $2;
+              AND (
+                created_by_account_id = $2
+                -- The creator was deleted, so any owner can look after the gym.
+                OR (created_by_account_id IS NULL AND EXISTS (SELECT 1 FROM account WHERE account_id = $2 AND role = 'owner'))
+              );
             """, conn);
         cmd.Parameters.AddWithValue(gymId);
         cmd.Parameters.AddWithValue(callerAccountId);

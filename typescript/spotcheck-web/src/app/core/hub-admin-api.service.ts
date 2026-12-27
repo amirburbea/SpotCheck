@@ -115,4 +115,19 @@ export class HubAdminApiService {
     target.role = role;
     return structuredClone(target);
   }
+
+  async deleteMember(accountId: string): Promise<void> {
+    if (this.mode() === 'live') {
+      await firstValueFrom(
+        this.http.delete<void>(`/api/hub/members/${accountId}`, { headers: this.headers() }),
+      );
+      return;
+    }
+
+    const index = this.previewMembers.findIndex((m) => m.accountId === accountId);
+    if (index < 0 || this.previewMembers[index].role === 'owner') {
+      throw new Error('Owner cannot be deleted.');
+    }
+    this.previewMembers.splice(index, 1);
+  }
 }
