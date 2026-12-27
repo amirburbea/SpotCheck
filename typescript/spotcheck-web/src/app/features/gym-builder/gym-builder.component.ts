@@ -210,6 +210,21 @@ export class GymBuilderComponent implements OnInit {
     const m = this.addEqModel();
     const match = this.catalog.find((c) => c.slug === m.equipmentType);
     const label = m.label.trim() || match?.displayName || m.equipmentType;
+
+    const duplicate = this.equipment().some(
+      (e) =>
+        e.equipmentType === m.equipmentType &&
+        e.label.trim().toLowerCase() === label.toLowerCase(),
+    );
+    if (duplicate) {
+      this.snackBar.open(
+        `"${label}" is already in ${gym.name} — edit its Qty or enter a unique label.`,
+        'Dismiss',
+        { duration: 3500 },
+      );
+      return;
+    }
+
     const rawNotes = m.notes.trim();
     const unitNote = `unit:${m.unit}`;
     const combinedNotes = rawNotes ? `${rawNotes} (${unitNote})` : unitNote;
