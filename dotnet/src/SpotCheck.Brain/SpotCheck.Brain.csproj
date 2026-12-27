@@ -6,6 +6,9 @@
     <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.12.1" />
     <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.12.1" />
   </ItemGroup>
+  <ItemGroup Condition="'$(Configuration)' != 'Debug'">
+    <Compile Remove="AngularDevProxyMiddleware.cs" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\SpotCheck.Core\SpotCheck.Core.csproj" />
     <ProjectReference Include="..\SpotCheck.Data\SpotCheck.Data.csproj" />

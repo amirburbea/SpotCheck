@@ -28,6 +28,9 @@ CoachLlmOptions llmOptions = new();
 builder.Configuration.GetSection(CoachLlmOptions.SectionName).Bind(llmOptions);
 builder.Services.AddSingleton(llmOptions);
 builder.Services.AddHttpClient("CoachLlm");
+#if DEBUG
+builder.Services.AddHttpClient(AngularDevProxyMiddleware.HttpClientName);
+#endif
 
 if (string.Equals(llmOptions.Mode, "disabled", StringComparison.OrdinalIgnoreCase))
 {
@@ -69,6 +72,12 @@ app.MapGet("/health", (SessionHub hub, ExerciseCatalog catalog, ICoachLlmClient 
 app.MapGymEndpoints();
 app.MapAccountEndpoints();
 app.MapHubAdminEndpoints();
+
+#if DEBUG
+app.UseMiddleware<AngularDevProxyMiddleware>();
+#endif
+app.UseDefaultFiles();
+app.UseStaticFiles();
 
 app.Map("/ws", async (HttpContext httpContext, IRequestAccountResolver auth, SessionHub hub, CancellationToken ct) =>
 {
