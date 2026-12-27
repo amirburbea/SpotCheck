@@ -45,7 +45,7 @@ AuthenticationOptions authOptions = new();
 builder.Configuration.GetSection(AuthenticationOptions.SectionName).Bind(authOptions);
 builder.Services.AddSingleton(authOptions);
 builder.Services.AddSingleton<IOidcTokenValidator, OidcTokenValidator>();
-builder.Services.AddSingleton<IRequestAccountResolver, CompositeRequestAccountResolver>();
+builder.Services.AddSingleton<IRequestAccountResolver, OidcRequestAccountResolver>();
 builder.Services.AddSingleton<SessionHub>();
 
 WebApplication app = builder.Build();

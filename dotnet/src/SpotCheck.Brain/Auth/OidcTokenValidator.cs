@@ -11,9 +11,6 @@ public sealed class AuthenticationOptions
 {
     public const string SectionName = "Authentication";
 
-    public bool AllowDevToken { get; set; }
-    public string? DevToken { get; set; }
-    public string? DevAccountId { get; set; }
     public List<OidcProviderOptions> Providers { get; set; } = [];
 }
 

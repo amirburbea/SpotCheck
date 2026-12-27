@@ -33,7 +33,6 @@ fun SignInScreen(
     isOidcConfigured: Boolean,
     onSignInWithOidc: () -> Unit,
     onUnlockVault: () -> Unit,
-    onUseDevToken: () -> Unit,
     onSwitchToCompanion: () -> Unit,
 ) {
     val c = SpotCheckPalette.colors
@@ -117,15 +116,6 @@ fun SignInScreen(
                             )
                         }
                     }
-
-                    TextButton(onClick = onUseDevToken) {
-                        Text(
-                            text = "Use Dev Token (local)",
-                            color = c.muted,
-                            fontFamily = GoogleSansText,
-                            fontSize = 14.sp,
-                        )
-                    }
                 }
 
                 else -> {
@@ -179,21 +169,13 @@ fun SignInScreen(
                                 fontSize = 15.sp,
                             )
                         }
-                    }
-
-                    OutlinedButton(
-                        onClick = onUseDevToken,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, c.border),
-                    ) {
+                    } else {
                         Text(
-                            text = "Use Dev Token (local)",
-                            color = c.text,
+                            text = "OIDC is not configured in local.properties.",
+                            color = c.danger,
                             fontFamily = GoogleSansText,
-                            fontSize = 14.sp,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center,
                         )
                     }
                 }

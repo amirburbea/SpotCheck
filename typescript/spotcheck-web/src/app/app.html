@@ -5,9 +5,11 @@
       <span class="brand-title">SpotCheck</span>
     </a>
 
-    <nav class="nav-links" aria-label="Primary">
-      <a routerLink="/gyms" routerLinkActive="active" class="nav-link">Gyms</a>
-    </nav>
+    @if (isOidcSignedIn()) {
+      <nav class="nav-links" aria-label="Primary">
+        <a routerLink="/gyms" routerLinkActive="active" class="nav-link">Gyms</a>
+      </nav>
+    }
   </div>
 
   <div class="nav-right">
@@ -36,33 +38,39 @@
       </button>
     </mat-menu>
 
-    <button
-      type="button"
-      class="avatar-btn"
-      [matMenuTriggerFor]="accountMenu"
-      [matTooltip]="displayName()"
-      [attr.aria-label]="'Account menu for ' + displayName()"
-    >
-      @if (avatarUrl(); as url) {
-        <img [src]="url" alt="" class="avatar-img" width="32" height="32" />
-      } @else {
-        <span class="avatar-initial" aria-hidden="true">{{ avatarInitial() }}</span>
-      }
-    </button>
-
-    <mat-menu #accountMenu="matMenu">
-      <div class="account-menu-header">
-        <div class="account-menu-name">{{ displayName() }}</div>
-        @if (oidcIdentity() && oidcIdentity() !== displayName()) {
-          <div class="account-menu-sub">{{ oidcIdentity() }}</div>
+    @if (isOidcSignedIn()) {
+      <button
+        type="button"
+        class="avatar-btn"
+        [matMenuTriggerFor]="accountMenu"
+        [matTooltip]="displayName()"
+        [attr.aria-label]="'Account menu for ' + displayName()"
+      >
+        @if (avatarUrl(); as url) {
+          <img [src]="url" alt="" class="avatar-img" width="32" height="32" />
+        } @else {
+          <span class="avatar-initial" aria-hidden="true">{{ avatarInitial() }}</span>
         }
-      </div>
-      <mat-divider />
-      <a mat-menu-item routerLink="/profile">
-        <mat-icon fontSet="material-symbols-outlined">tune</mat-icon>
-        <span>Profile &amp; Goals</span>
-      </a>
-    </mat-menu>
+      </button>
+
+      <mat-menu #accountMenu="matMenu">
+        <div class="account-menu-header">
+          <div class="account-menu-name">{{ displayName() }}</div>
+          @if (oidcIdentity() && oidcIdentity() !== displayName()) {
+            <div class="account-menu-sub">{{ oidcIdentity() }}</div>
+          }
+        </div>
+        <mat-divider />
+        <a mat-menu-item routerLink="/profile">
+          <mat-icon fontSet="material-symbols-outlined">tune</mat-icon>
+          <span>Profile &amp; Goals</span>
+        </a>
+        <button mat-menu-item type="button" (click)="signOutOidc()">
+          <mat-icon fontSet="material-symbols-outlined">logout</mat-icon>
+          <span>Sign out</span>
+        </button>
+      </mat-menu>
+    }
   </div>
 </mat-toolbar>
 

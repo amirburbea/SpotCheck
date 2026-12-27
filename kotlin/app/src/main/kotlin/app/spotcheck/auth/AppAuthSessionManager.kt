@@ -38,18 +38,12 @@ data class OidcConfig(
         get() = Uri.parse("${authority.trimEnd('/')}/.well-known/openid-configuration")
 }
 
-enum class AuthKind {
-    OIDC,
-    DEV_TOKEN,
-}
-
 sealed interface AuthState {
     data object SignedOut : AuthState
     data object LockedVault : AuthState
     data class Busy(val message: String) : AuthState
     data class SignedIn(
         val displayName: String,
-        val kind: AuthKind,
         val hasSavedBiometric: Boolean,
     ) : AuthState
     data class Error(val message: String, val canUnlockVault: Boolean) : AuthState
@@ -64,7 +58,6 @@ class AppAuthSessionManager(
     context: Context,
     val config: OidcConfig = OidcConfig(),
     private val vault: BiometricTokenVault = BiometricTokenVault(context),
-    private val devToken: String = "spotcheck-dev-token",
 ) : AuthTokenProvider {
 
     private val authService = AuthorizationService(context)
@@ -75,7 +68,6 @@ class AppAuthSessionManager(
     private var accessTokenExpiresAtMs: Long = 0L
     private var refreshToken: String? = null
     private var displayName: String = "Athlete"
-    private var authKind: AuthKind? = null
     private var promptLoginOnNextAuth: Boolean = false
 
     private val _state = MutableStateFlow<AuthState>(
@@ -91,20 +83,6 @@ class AppAuthSessionManager(
 
     val hasSavedVaultToken: Boolean
         get() = vault.hasSavedRefreshToken()
-
-    fun signInWithDevToken() {
-        authKind = AuthKind.DEV_TOKEN
-        accessToken = devToken
-        accessTokenExpiresAtMs = Long.MAX_VALUE
-        refreshToken = null
-        displayName = "Dev Token (local)"
-        _offerBiometricSave.value = false
-        _state.value = AuthState.SignedIn(
-            displayName = displayName,
-            kind = AuthKind.DEV_TOKEN,
-            hasSavedBiometric = vault.hasSavedRefreshToken(),
-        )
-    }
 
     suspend fun createAuthorizationIntent(): Intent {
         if (!config.isConfigured) {
@@ -224,7 +202,6 @@ class AppAuthSessionManager(
         accessToken = null
         accessTokenExpiresAtMs = 0L
         refreshToken = null
-        authKind = null
         promptLoginOnNextAuth = true
         _offerBiometricSave.value = false
         vault.clear()
@@ -232,10 +209,6 @@ class AppAuthSessionManager(
     }
 
     override suspend fun getAccessToken(): String = tokenMutex.withLock {
-        if (authKind == AuthKind.DEV_TOKEN) {
-            return devToken
-        }
-
         val current = accessToken
         val nowMs = System.currentTimeMillis()
         if (!current.isNullOrBlank() && nowMs + REFRESH_SKEW_MS < accessTokenExpiresAtMs) {
@@ -258,8 +231,7 @@ class AppAuthSessionManager(
             }
         }
 
-        // Fallback so dev mode never hard-crashes if called before sign-in
-        return current ?: devToken
+        return current ?: throw IllegalStateException("Not signed in.")
     }
 
     fun dispose() {
@@ -279,7 +251,6 @@ class AppAuthSessionManager(
             }
         }
         promptLoginOnNextAuth = false
-        authKind = AuthKind.OIDC
         displayName = extractDisplayName(tokenResp.idToken) ?: extractDisplayName(token) ?: "Signed-in Athlete"
 
         val canOfferSave = !fromVaultUnlock &&
@@ -289,7 +260,6 @@ class AppAuthSessionManager(
 
         _state.value = AuthState.SignedIn(
             displayName = displayName,
-            kind = AuthKind.OIDC,
             hasSavedBiometric = vault.hasSavedRefreshToken(),
         )
     }

@@ -29,6 +29,10 @@ yarn-error.log
 !.vscode/mcp.json
 .history/*
 
+# Local OIDC config (never commit tenant/client settings)
+/public/auth.local.json
+/proxy.local.conf.json
+
 # Miscellaneous
 /.angular/cache
 .sass-cache/

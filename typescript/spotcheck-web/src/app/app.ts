@@ -5,8 +5,9 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AccountApiService } from './core/account-api.service';
+import { WebOidcAuthService } from './core/web-oidc-auth.service';
 
 type ColorSchemePref = 'system' | 'light' | 'dark';
 
@@ -28,9 +29,13 @@ type ColorSchemePref = 'system' | 'light' | 'dark';
 })
 export class App implements OnInit {
   private readonly accountApi = inject(AccountApiService);
+  private readonly oidc = inject(WebOidcAuthService);
+  private readonly router = inject(Router);
 
   readonly colorScheme = signal<ColorSchemePref>('system');
   readonly profile = this.accountApi.currentProfile;
+  readonly isOidcConfigured = this.oidc.isOidcConfigured;
+  readonly isOidcSignedIn = this.oidc.isSignedIn;
 
   readonly displayName = computed(() => {
     const p = this.profile();
@@ -46,9 +51,18 @@ export class App implements OnInit {
     return label.length > 0 ? label[0].toUpperCase() : 'A';
   });
 
-  ngOnInit(): void {
+  async ngOnInit(): Promise<void> {
     this.restoreColorScheme();
-    void this.accountApi.getProfile();
+    await this.oidc.init();
+    if (this.oidc.isSignedIn()) {
+      await this.accountApi.getProfile();
+    }
+  }
+
+  async signOutOidc(): Promise<void> {
+    await this.oidc.signOut();
+    this.accountApi.currentProfile.set(null);
+    await this.router.navigateByUrl('/login', { replaceUrl: true });
   }
 
   setColorScheme(pref: ColorSchemePref): void {

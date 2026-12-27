@@ -1,15 +1,8 @@
 package app.spotcheck.auth
 
 /**
- * Decoupled bearer token source. Swap DevAuthTokenProvider -> OIDC PKCE + Android Keystore
- * BiometricPrompt without touching transport or UI code.
+ * Decoupled bearer token source backed by OIDC Authorization Code + PKCE and Android Keystore.
  */
 interface AuthTokenProvider {
     suspend fun getAccessToken(): String
-}
-
-class DevAuthTokenProvider(
-    private val devToken: String = "spotcheck-dev-token",
-) : AuthTokenProvider {
-    override suspend fun getAccessToken(): String = devToken
 }

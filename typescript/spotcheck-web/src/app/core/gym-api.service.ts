@@ -97,9 +97,8 @@ export class GymApiService {
   ]);
 
   private headers(): HttpHeaders {
-    return new HttpHeaders({
-      Authorization: `Bearer ${this.auth.getBearerToken()}`,
-    });
+    const token = this.auth.getBearerToken();
+    return token ? new HttpHeaders({ Authorization: `Bearer ${token}` }) : new HttpHeaders();
   }
 
   async listGyms(): Promise<GymRecord[]> {

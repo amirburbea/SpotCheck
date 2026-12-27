@@ -9,11 +9,9 @@ public interface IRequestAccountResolver
 }
 
 /// <summary>
-/// Resolves caller identity by attempting real OIDC/JWT validation first, then optionally
-/// falling back to the Development-only dummy bearer token when AllowDevToken == true.
+/// Resolves caller identity strictly via configured OIDC/JWT providers.
 /// </summary>
-public sealed class CompositeRequestAccountResolver(
-    AuthenticationOptions options,
+public sealed class OidcRequestAccountResolver(
     IOidcTokenValidator oidcValidator) : IRequestAccountResolver
 {
     public async Task<AuthenticatedCaller?> ResolveAsync(HttpContext context, CancellationToken ct = default)
@@ -31,28 +29,7 @@ public sealed class CompositeRequestAccountResolver(
             return null;
         }
 
-        // 1. Try configured OIDC/JWT providers first
-        AuthenticatedCaller? oidcCaller = await oidcValidator.ValidateBearerTokenAsync(token, ct);
-        if (oidcCaller is not null)
-        {
-            return oidcCaller;
-        }
-
-        // 2. Development-only dummy bearer token fallback
-        if (options.AllowDevToken &&
-            !string.IsNullOrEmpty(options.DevToken) &&
-            string.Equals(token, options.DevToken, StringComparison.Ordinal))
-        {
-            Guid accountId = Guid.TryParse(context.Request.Headers["X-Dev-Account-Id"], out Guid overrideId)
-                ? overrideId
-                : (Guid.TryParse(options.DevAccountId, out Guid defaultId)
-                    ? defaultId
-                    : Guid.Parse("00000000-0000-0000-0000-000000000001"));
-
-            return new AuthenticatedCaller(accountId, $"dev:{accountId:D}", "Dev User", "DevToken");
-        }
-
-        return null;
+        return await oidcValidator.ValidateBearerTokenAsync(token, ct);
     }
 }
 

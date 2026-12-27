@@ -322,7 +322,6 @@ class MainActivity : FragmentActivity() {
                             lifecycleScope.launch { block() }
                         }
                     },
-                    onUseDevToken = { authManager.signInWithDevToken() },
                     onSwitchToCompanion = { activateMode(AppMode.COMPANION, persist = true) },
                 )
             } else {

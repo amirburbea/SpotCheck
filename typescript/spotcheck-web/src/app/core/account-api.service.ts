@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { LocalAuthTokenService } from './auth-token.service';
 import { AccountProfile, UserPreferences, defaultUserPreferences } from './account.models';
 import { ApiConnectionMode } from './gym-api.service';
+import { WebOidcAuthService } from './web-oidc-auth.service';
 
 const PREVIEW_STORAGE_KEY = 'spotcheck_web_profile_preview';
 
@@ -11,14 +12,14 @@ const PREVIEW_STORAGE_KEY = 'spotcheck_web_profile_preview';
 export class AccountApiService {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(LocalAuthTokenService);
+  private readonly oidc = inject(WebOidcAuthService);
 
   readonly mode = signal<ApiConnectionMode>('live');
   readonly currentProfile = signal<AccountProfile | null>(null);
 
   private headers(): HttpHeaders {
-    return new HttpHeaders({
-      Authorization: `Bearer ${this.auth.getBearerToken()}`,
-    });
+    const token = this.auth.getBearerToken();
+    return token ? new HttpHeaders({ Authorization: `Bearer ${token}` }) : new HttpHeaders();
   }
 
   async getProfile(): Promise<AccountProfile> {
@@ -29,6 +30,7 @@ export class AccountApiService {
       this.mode.set('live');
       const profile: AccountProfile = {
         ...raw,
+        avatarUrl: raw.avatarUrl ?? this.oidc.oidcPictureUrl(),
         preferences: this.mergeDefaults(raw.preferences),
       };
       this.currentProfile.set(profile);
@@ -83,14 +85,17 @@ export class AccountApiService {
   }
 
   private loadPreviewProfile(): AccountProfile {
+    const liveOidcIdentity = this.oidc.oidcIdentity();
+    const livePicture = this.oidc.oidcPictureUrl();
     try {
       const raw = globalThis.localStorage?.getItem(PREVIEW_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<AccountProfile>;
         return {
           accountId: parsed.accountId ?? '00000000-0000-0000-0000-000000000001',
-          oidcIdentity: parsed.oidcIdentity ?? 'athlete@example.com',
+          oidcIdentity: liveOidcIdentity ?? parsed.oidcIdentity ?? 'athlete@example.com',
           preferredName: parsed.preferredName ?? null,
+          avatarUrl: livePicture ?? parsed.avatarUrl ?? null,
           preferences: this.mergeDefaults(parsed.preferences),
         };
       }
@@ -100,8 +105,9 @@ export class AccountApiService {
 
     return {
       accountId: '00000000-0000-0000-0000-000000000001',
-      oidcIdentity: 'athlete@example.com',
+      oidcIdentity: liveOidcIdentity ?? 'athlete@example.com',
       preferredName: null,
+      avatarUrl: livePicture,
       preferences: defaultUserPreferences(),
     };
   }
