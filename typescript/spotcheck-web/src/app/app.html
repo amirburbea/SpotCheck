@@ -1,3 +1,4 @@
+@if (!isEmbedded) {
 <mat-toolbar class="app-bar">
   <div class="nav-left">
     <a class="brand" routerLink="/gyms">
@@ -79,5 +80,6 @@
     }
   </div>
 </mat-toolbar>
+}
 
 <router-outlet />

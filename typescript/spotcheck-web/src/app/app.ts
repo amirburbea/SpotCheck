@@ -7,6 +7,7 @@ import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AccountApiService } from './core/account-api.service';
+import { NativeBridgeService } from './core/native-bridge.service';
 import { WebOidcAuthService } from './core/web-oidc-auth.service';
 
 type ColorSchemePref = 'system' | 'light' | 'dark';
@@ -30,8 +31,10 @@ type ColorSchemePref = 'system' | 'light' | 'dark';
 export class App implements OnInit {
   private readonly accountApi = inject(AccountApiService);
   private readonly oidc = inject(WebOidcAuthService);
+  private readonly bridge = inject(NativeBridgeService, { optional: true });
   private readonly router = inject(Router);
 
+  readonly isEmbedded = this.bridge !== null;
   readonly colorScheme = signal<ColorSchemePref>('system');
   readonly profile = this.accountApi.currentProfile;
   readonly isOidcConfigured = this.oidc.isOidcConfigured;
@@ -59,6 +62,10 @@ export class App implements OnInit {
   async ngOnInit(): Promise<void> {
     this.restoreColorScheme();
     await this.oidc.init();
+    const nativeScheme = this.oidc.nativeColorScheme();
+    if (nativeScheme) {
+      this.setColorScheme(nativeScheme);
+    }
     if (this.oidc.isSignedIn()) {
       try {
         await this.accountApi.getProfile();

@@ -70,6 +70,8 @@ import app.spotcheck.ui.CameraAlignmentScreen
 import app.spotcheck.ui.CompanionModeScreen
 import app.spotcheck.ui.CompletedSetSummary
 import app.spotcheck.ui.DefaultAlphaExercises
+import app.spotcheck.ui.EmbeddedWebRoute
+import app.spotcheck.ui.EmbeddedWebScreen
 import app.spotcheck.ui.ExerciseInstructionsDialog
 import app.spotcheck.ui.GoogleSansDisplay
 import app.spotcheck.ui.GoogleSansText
@@ -105,6 +107,8 @@ class MainActivity : FragmentActivity() {
     private var themePref by mutableStateOf(ThemePreference.SYSTEM)
     private var spotterStep by mutableStateOf(SpotterStep.LOBBY)
     private var brainWsUrl by mutableStateOf(SharedPrefsDeviceModeStore.DEFAULT_BRAIN_WS_URL)
+    private var webBaseUrl by mutableStateOf(SharedPrefsDeviceModeStore.DEFAULT_WEB_BASE_URL)
+    private var activeWebRoute by mutableStateOf<EmbeddedWebRoute?>(null)
     private var poseSource by mutableStateOf<PoseSource?>(null)
     private var latestCompanionFrame by mutableStateOf<app.spotcheck.protocol.PoseFrame?>(null)
     private var isLiveCamera by mutableStateOf(false)
@@ -167,6 +171,7 @@ class MainActivity : FragmentActivity() {
 
         modeStore = SharedPrefsDeviceModeStore(this)
         brainWsUrl = modeStore.getBrainWsUrl()
+        webBaseUrl = modeStore.getWebBaseUrl()
         themePref = modeStore.getThemePreference()
         authManager = AppAuthSessionManager(this)
         brainClient = OkHttpBrainClient(authManager, lifecycleScope)
@@ -526,8 +531,47 @@ class MainActivity : FragmentActivity() {
                                     color = palette.border,
                                     modifier = Modifier.padding(vertical = 8.dp),
                                 )
+                                Text(
+                                    text = "Manage",
+                                    color = palette.muted,
+                                    fontFamily = GoogleSansText,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                                )
                                 NavigationDrawerItem(
-                                    label = { Text("Brain Server URL", fontFamily = GoogleSansText) },
+                                    label = { Text("Gym Builder", fontFamily = GoogleSansText) },
+                                    selected = false,
+                                    colors = itemColors,
+                                    onClick = {
+                                        uiScope.launch { drawerState.close() }
+                                        activeWebRoute = EmbeddedWebRoute("Gym Builder", "/gyms")
+                                    },
+                                )
+                                NavigationDrawerItem(
+                                    label = { Text("Profile & Goals", fontFamily = GoogleSansText) },
+                                    selected = false,
+                                    colors = itemColors,
+                                    onClick = {
+                                        uiScope.launch { drawerState.close() }
+                                        activeWebRoute = EmbeddedWebRoute("Profile & Goals", "/profile")
+                                    },
+                                )
+                                NavigationDrawerItem(
+                                    label = { Text("Hub Admin", fontFamily = GoogleSansText) },
+                                    selected = false,
+                                    colors = itemColors,
+                                    onClick = {
+                                        uiScope.launch { drawerState.close() }
+                                        activeWebRoute = EmbeddedWebRoute("Hub Admin", "/admin")
+                                    },
+                                )
+
+                                HorizontalDivider(
+                                    color = palette.border,
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                )
+                                NavigationDrawerItem(
+                                    label = { Text("Server URLs", fontFamily = GoogleSansText) },
                                     selected = false,
                                     colors = itemColors,
                                     onClick = {
@@ -554,6 +598,18 @@ class MainActivity : FragmentActivity() {
                 ) {
                     when (appMode) {
                         AppMode.SPOTTER -> {
+                            val webRoute = activeWebRoute
+                            if (webRoute != null) {
+                                EmbeddedWebScreen(
+                                    title = webRoute.title,
+                                    baseUrl = webBaseUrl,
+                                    path = webRoute.path,
+                                    oidcIdentity = (authState as? AuthState.SignedIn)?.displayName ?: "Athlete",
+                                    themePreference = themePref,
+                                    getAccessToken = { authManager.getAccessToken() },
+                                    onClose = { activeWebRoute = null },
+                                )
+                            } else {
                             val activeSource = poseSource
                             val frame = activeSource?.latestFrame?.collectAsState()?.value
                             val fps = (activeSource as? CameraXMediaPipePoseSource)?.fps?.collectAsState()?.value ?: 20
@@ -750,6 +806,7 @@ class MainActivity : FragmentActivity() {
                                     },
                                 )
                             }
+                            }
                         }
 
                         AppMode.COMPANION -> {
@@ -807,22 +864,33 @@ class MainActivity : FragmentActivity() {
 
             if (showBrainUrlDialog) {
                 var draftUrl by remember { mutableStateOf(brainWsUrl) }
+                var draftWebUrl by remember { mutableStateOf(webBaseUrl) }
                 AlertDialog(
                     onDismissRequest = { showBrainUrlDialog = false },
-                    title = { Text("Brain WebSocket URL", fontFamily = GoogleSansDisplay) },
+                    title = { Text("Server URLs", fontFamily = GoogleSansDisplay) },
                     text = {
-                        OutlinedTextField(
-                            value = draftUrl,
-                            onValueChange = { draftUrl = it },
-                            singleLine = true,
-                            label = { Text("wss:// or ws:// URL", fontFamily = GoogleSansText) },
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            OutlinedTextField(
+                                value = draftUrl,
+                                onValueChange = { draftUrl = it },
+                                singleLine = true,
+                                label = { Text("Brain WebSocket URL", fontFamily = GoogleSansText) },
+                            )
+                            OutlinedTextField(
+                                value = draftWebUrl,
+                                onValueChange = { draftWebUrl = it },
+                                singleLine = true,
+                                label = { Text("Web Portal Base URL", fontFamily = GoogleSansText) },
+                            )
+                        }
                     },
                     confirmButton = {
                         TextButton(
                             onClick = {
                                 brainWsUrl = draftUrl.trim()
+                                webBaseUrl = draftWebUrl.trim().trimEnd('/')
                                 modeStore.setBrainWsUrl(brainWsUrl)
+                                modeStore.setWebBaseUrl(webBaseUrl)
                                 showBrainUrlDialog = false
                             },
                         ) { Text("Save", fontFamily = GoogleSansText) }

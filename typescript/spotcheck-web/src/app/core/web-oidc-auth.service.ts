@@ -1,6 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { User, UserManager, WebStorageStateStore } from 'oidc-client-ts';
 import { LocalAuthTokenService } from './auth-token.service';
+import { NativeBridgeService } from './native-bridge.service';
 
 interface LocalOidcConfig {
   authority: string;
@@ -22,15 +23,18 @@ const PROMPT_LOGIN_KEY = 'spotcheck_web_prompt_login';
 @Injectable({ providedIn: 'root' })
 export class WebOidcAuthService {
   private readonly tokenService = inject(LocalAuthTokenService);
+  private readonly bridge = inject(NativeBridgeService, { optional: true });
 
   private userManager: UserManager | null = null;
   private initPromise: Promise<void> | null = null;
 
+  readonly isEmbeddedInNative = this.bridge !== null;
   readonly isOidcConfigured = signal<boolean>(false);
   readonly isSignedIn = signal<boolean>(false);
   readonly oidcIdentity = signal<string | null>(null);
   readonly oidcDisplayName = signal<string | null>(null);
   readonly oidcPictureUrl = signal<string | null>(null);
+  readonly nativeColorScheme = signal<'system' | 'light' | 'dark' | null>(null);
   readonly authError = signal<string | null>(null);
 
   init(): Promise<void> {
@@ -85,6 +89,26 @@ export class WebOidcAuthService {
 
   private async loadConfigAndRestore(): Promise<void> {
     if (typeof window === 'undefined') return;
+
+    // Embedded inside Android SpotCheck WebView: acquire fresh OIDC token from native host.
+    if (this.bridge) {
+      try {
+        const payload = await this.bridge.requestToken();
+        this.isOidcConfigured.set(true);
+        this.isSignedIn.set(true);
+        this.oidcIdentity.set(payload.oidcIdentity);
+        this.oidcDisplayName.set(payload.oidcIdentity);
+        if (payload.colorScheme) {
+          this.nativeColorScheme.set(payload.colorScheme);
+        }
+        this.tokenService.setBearerToken(payload.accessToken);
+        return;
+      } catch (err) {
+        this.authError.set(err instanceof Error ? err.message : 'Native token bridge failed.');
+        return;
+      }
+    }
+
     try {
       const resp = await fetch('/auth.local.json', { cache: 'no-store' });
       if (!resp.ok) {

@@ -78,4 +78,5 @@ dependencies {
     implementation(libs.mediapipe.tasks.vision)
     implementation(libs.androidx.biometric)
     implementation(libs.appauth)
+    implementation(libs.androidx.webkit)
 }
