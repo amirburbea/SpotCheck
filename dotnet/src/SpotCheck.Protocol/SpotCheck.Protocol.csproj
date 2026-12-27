@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>SpotCheck.Protocol</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Google.Protobuf" Version="3.36.2" />
+    <PackageReference Include="Grpc.Tools" Version="2.85.0">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <!-- Single source of truth for the control plane (Edition 2023, explicit presence). -->
+    <Protobuf Include="..\..\..\proto\spotcheck\v1\control.proto" GrpcServices="None" ProtoRoot="..\..\..\proto" />
+  </ItemGroup>
+</Project>

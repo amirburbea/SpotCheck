@@ -1,0 +1,155 @@
+edition = "2023";
+
+package spotcheck.v1;
+
+option csharp_namespace = "SpotCheck.Protocol.V1";
+option java_package = "app.spotcheck.protocol.v1";
+option java_multiple_files = true;
+
+enum AudioFocusMode {
+  AUDIO_FOCUS_MODE_UNSPECIFIED = 0;
+  AUDIO_FOCUS_MODE_NONE = 1;
+  AUDIO_FOCUS_MODE_DUCK = 2;
+  AUDIO_FOCUS_MODE_PAUSE = 3;
+}
+
+enum CameraAngleHint {
+  CAMERA_ANGLE_HINT_UNSPECIFIED = 0;
+  CAMERA_ANGLE_HINT_AUTO = 1;
+  CAMERA_ANGLE_HINT_FRONT = 2;
+  CAMERA_ANGLE_HINT_LEFT = 3;
+  CAMERA_ANGLE_HINT_RIGHT = 4;
+  CAMERA_ANGLE_HINT_BACK = 5;
+}
+
+enum SensorMode {
+  SENSOR_MODE_UNSPECIFIED = 0;
+  SENSOR_MODE_IDLE = 1;
+  SENSOR_MODE_ACTIVE = 2;
+}
+
+enum EquipmentStatus {
+  EQUIPMENT_STATUS_UNSPECIFIED = 0;
+  EQUIPMENT_STATUS_AVAILABLE = 1;
+  EQUIPMENT_STATUS_OUT_OF_ORDER = 2;
+  EQUIPMENT_STATUS_IN_USE_SESSION = 3;
+}
+
+enum CueSeverity {
+  CUE_SEVERITY_UNSPECIFIED = 0;
+  CUE_SEVERITY_INFO = 1;
+  CUE_SEVERITY_WARN = 2;
+  CUE_SEVERITY_STOP = 3;
+}
+
+// --- Client -> Server Requests (MessageType 1-100) ---
+
+message AuthenticateRequest {
+  int64 correlation_id = 1;
+  string token = 2;
+}
+
+message RegisterSessionRequest {
+  int64 correlation_id = 1;
+  string gym_id = 2;
+  repeated CameraInfo cameras = 3;
+  string resume_session_id = 4;
+  int32 target_duration_min = 5;
+}
+
+message CameraInfo {
+  uint32 camera_slot = 1;
+  string device_id = 2;
+  CameraAngleHint angle_hint = 3;
+}
+
+message ClockSyncPing {
+  int64 correlation_id = 1;
+  int64 client_sent_ms = 2;
+}
+
+message StartSetRequest {
+  int64 correlation_id = 1;
+  string exercise_id = 2;
+  double weight_kg = 3;
+  int32 target_reps = 4;
+  int64 client_timestamp_ms = 5;
+}
+
+message EndSetRequest {
+  int64 correlation_id = 1;
+  double rpe = 2;
+  string notes = 3;
+  int64 client_timestamp_ms = 4;
+}
+
+message EquipmentStatusRequest {
+  int64 correlation_id = 1;
+  string gym_id = 2;
+  string equipment_id = 3;
+  EquipmentStatus status = 4;
+  string note = 5;
+  int64 client_timestamp_ms = 6;
+}
+
+message VoiceQueryRequest {
+  int64 correlation_id = 1;
+  string transcript = 2;
+  bytes opus_audio = 3;
+}
+
+// --- Server -> Client Responses (MessageType 101-200) ---
+
+message AuthenticateResponse {
+  int64 correlation_id = 1;
+  string subject = 2;
+  string display_name = 3;
+}
+
+message ErrorResponse {
+  int64 correlation_id = 1;
+  string message = 2;
+}
+
+message AckResponse {
+  int64 correlation_id = 1;
+}
+
+message RegisterSessionResponse {
+  int64 correlation_id = 1;
+  string session_id = 2;
+  int64 session_start_epoch_ms = 3;
+}
+
+message ClockSyncPong {
+  int64 correlation_id = 1;
+  int64 client_sent_ms = 2;
+  int64 server_received_ms = 3;
+  int64 server_sent_ms = 4;
+}
+
+message StartSetResponse {
+  int64 correlation_id = 1;
+  string exercise_id = 2;
+  repeated string required_joints = 3;
+}
+
+// --- Server -> Client Pushed Updates (MessageType 202-203) ---
+
+message CoachCue {
+  uint32 cue_id = 1;
+  string rule_id = 2;
+  string text = 3;
+  CueSeverity severity = 4;
+  AudioFocusMode audio_focus = 5;
+  int32 rep_count = 6;
+  repeated int32 highlight_joint_indices = 7;
+  bool has_audio_stream = 8;
+  int32 frame_ts_delta_ms = 9;
+}
+
+message SensorControl {
+  uint32 camera_slot = 1;
+  SensorMode mode = 2;
+  int32 target_fps = 3;
+}

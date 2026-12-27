@@ -1,0 +1,205 @@
+using System.Numerics;
+using System.Text.Json;
+using SpotCheck.Core;
+using SpotCheck.Protocol;
+using Xunit;
+
+namespace SpotCheck.Core.Tests;
+
+public sealed class Slice1Tests
+{
+    private static readonly int[] SquatJoints =
+    [
+        PoseLandmarks.LeftShoulder,
+        PoseLandmarks.RightShoulder,
+        PoseLandmarks.LeftHip,
+        PoseLandmarks.RightHip,
+        PoseLandmarks.LeftKnee,
+        PoseLandmarks.RightKnee,
+        PoseLandmarks.LeftAnkle,
+        PoseLandmarks.RightAnkle,
+    ];
+
+    private static ExerciseDefinition LoadBackSquat()
+    {
+        string path = FindRepoFile(Path.Combine("exercises", "back_squat.json"));
+        string json = File.ReadAllText(path);
+        var opts = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+        return JsonSerializer.Deserialize<ExerciseDefinition>(json, opts)!;
+    }
+
+    private static string FindRepoFile(string relativePath)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            string candidate = Path.Combine(dir.FullName, relativePath);
+            if (File.Exists(candidate))
+                return candidate;
+            dir = dir.Parent;
+        }
+        throw new FileNotFoundException($"Could not locate '{relativePath}' above '{AppContext.BaseDirectory}'.");
+    }
+
+    private static PoseFrame CreateCanonicalGoldenFrame()
+    {
+        var image = Enumerable.Range(0, PoseFrame.LandmarkCount)
+            .Select(i => new ImageLandmark(
+                X: (i % 10) / 10f,
+                Y: (i / 33f),
+                Visibility: 0.8f))
+            .ToArray();
+
+        var world = Enumerable.Range(0, PoseFrame.LandmarkCount)
+            .Select(i => new Vector3(
+                (i - 16) * 0.05f,
+                -0.4f + (i * 0.02f),
+                0.15f))
+            .ToArray();
+
+        return new PoseFrame
+        {
+            CameraSlot = 1,
+            FrameSeq = 1001,
+            TsDeltaMs = 4567,
+            Flags = PoseFrameFlags.TargetLocked | PoseFrameFlags.HasWorld,
+            TargetScore = 0.9f,
+            AspectRatio = 0.75f,
+            ImageLandmarks = image,
+            WorldLandmarks = world,
+        };
+    }
+
+    [Fact]
+    public void PoseFrame_MatchesSharedGoldenBinaryFixture()
+    {
+        string goldenPath = FindRepoFile(Path.Combine("tests", "fixtures", "pose_frame_golden.bin"));
+        byte[] expected = File.ReadAllBytes(goldenPath);
+
+        PoseFrame frame = CreateCanonicalGoldenFrame();
+        byte[] actual = new byte[PoseFrame.FrameSizeWithWorld];
+        int written = PoseFrame.EncodeFrame(frame, actual);
+
+        Assert.Equal(PoseFrame.FrameSizeWithWorld, written);
+        Assert.Equal(expected, actual);
+
+        PoseFrame decoded = PoseFrame.DecodeBody(actual.AsSpan(1));
+        Assert.Equal((byte)1, decoded.CameraSlot);
+        Assert.Equal(1001u, decoded.FrameSeq);
+        Assert.Equal(4567, decoded.TsDeltaMs);
+        Assert.NotNull(decoded.WorldLandmarks);
+    }
+
+    [Fact]
+    public void RepStateMachine_CountsCleanDeepSquat_WithoutFlags()
+    {
+        var sm = new RepStateMachine(LoadBackSquat());
+        var metrics = new Dictionary<string, float> { ["kneeValgus"] = 0.01f, ["torsoLean"] = 25f };
+        RepCompletedEvent? completed = null;
+        var allCues = new List<TriggeredCue>();
+
+        void Push(int ts, float kneeAngle)
+        {
+            metrics["kneeAngle"] = kneeAngle;
+            RepStepResult res = sm.Update(ts, metrics, activeAngleHint: "side");
+            if (res.CompletedRep is not null)
+                completed = res.CompletedRep;
+            allCues.AddRange(res.Cues);
+        }
+
+        int t = 0;
+        foreach (float a in new[] { 170f, 150f, 145f, 140f, 120f, 90f, 88f, 85f, 105f, 110f, 120f, 165f, 168f, 170f })
+        {
+            Push(t, a);
+            t += 150;
+        }
+
+        Assert.NotNull(completed);
+        Assert.Equal(1, completed!.RepNumber);
+        Assert.Empty(completed.FormFlags);
+        Assert.Empty(allCues);
+    }
+
+    [Fact]
+    public void RepStateMachine_ShallowSquat_TriggersShallowDepthCue()
+    {
+        var sm = new RepStateMachine(LoadBackSquat());
+        var metrics = new Dictionary<string, float> { ["kneeValgus"] = 0.01f, ["torsoLean"] = 25f };
+        RepCompletedEvent? completed = null;
+        var allCues = new List<TriggeredCue>();
+
+        void Push(int ts, float kneeAngle)
+        {
+            metrics["kneeAngle"] = kneeAngle;
+            RepStepResult res = sm.Update(ts, metrics, activeAngleHint: "side");
+            if (res.CompletedRep is not null)
+                completed = res.CompletedRep;
+            allCues.AddRange(res.Cues);
+        }
+
+        int t = 0;
+        // Reaches bottomThreshold (<= 100) at 98, which violates shallow_depth (gt 95)
+        foreach (float a in new[] { 170f, 150f, 145f, 140f, 99f, 98f, 98f, 105f, 110f, 120f, 165f, 168f, 170f })
+        {
+            Push(t, a);
+            t += 150;
+        }
+
+        Assert.NotNull(completed);
+        Assert.Contains("shallow_depth", completed!.FormFlags);
+        Assert.Contains(allCues, c => c.RuleId == "shallow_depth" && c.AudioFocus == "duck");
+    }
+
+    [Fact]
+    public void CameraFusion_AppliesHysteresis_AndFailsOverOnOcclusion()
+    {
+        var fusion = new CameraFusion(switchHysteresisFrames: 3, switchMargin: 0.1f, minUsableConfidence: 0.35f);
+
+        // Lock onto camera 0
+        var r0 = fusion.SelectActiveCamera(new Dictionary<byte, float> { [0] = 0.75f, [1] = 0.70f });
+        Assert.Equal((byte)0, r0.ActiveCameraSlot);
+        Assert.True(r0.SwitchedCamera);
+
+        // Camera 1 beats camera 0 by > margin, but needs 3 consecutive frames
+        Assert.Equal((byte)0, fusion.SelectActiveCamera(new Dictionary<byte, float> { [0] = 0.70f, [1] = 0.90f }).ActiveCameraSlot);
+        Assert.Equal((byte)0, fusion.SelectActiveCamera(new Dictionary<byte, float> { [0] = 0.70f, [1] = 0.90f }).ActiveCameraSlot);
+        var switched = fusion.SelectActiveCamera(new Dictionary<byte, float> { [0] = 0.70f, [1] = 0.90f });
+        Assert.Equal((byte)1, switched.ActiveCameraSlot);
+        Assert.True(switched.SwitchedCamera);
+
+        // Camera 1 suddenly drops out of frame -> immediate failover to camera 0
+        var failover = fusion.SelectActiveCamera(new Dictionary<byte, float> { [0] = 0.65f, [1] = 0.10f });
+        Assert.Equal((byte)0, failover.ActiveCameraSlot);
+        Assert.True(failover.SwitchedCamera);
+    }
+
+    [Fact]
+    public void CameraFusion_PenalizesEdgeClippedAndUnlockedFrames()
+    {
+        var fusion = new CameraFusion();
+        PoseFrame locked = CreateCanonicalGoldenFrame();
+        float cleanScore = fusion.ScoreFrame(locked, SquatJoints);
+
+        var unlocked = new PoseFrame
+        {
+            CameraSlot = 0,
+            Flags = PoseFrameFlags.HasWorld,
+            TargetScore = 0.9f,
+            AspectRatio = 0.75f,
+            ImageLandmarks = locked.ImageLandmarks,
+            WorldLandmarks = locked.WorldLandmarks,
+        };
+        Assert.Equal(0f, fusion.ScoreFrame(unlocked, SquatJoints));
+
+        var clipped = new PoseFrame
+        {
+            CameraSlot = 0,
+            Flags = PoseFrameFlags.TargetLocked | PoseFrameFlags.HasWorld | PoseFrameFlags.EdgeClipped,
+            TargetScore = 0.9f,
+            AspectRatio = 0.75f,
+            ImageLandmarks = locked.ImageLandmarks,
+            WorldLandmarks = locked.WorldLandmarks,
+        };
+        Assert.True(fusion.ScoreFrame(clipped, SquatJoints) < cleanScore);
+    }
+}

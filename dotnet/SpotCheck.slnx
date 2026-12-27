@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SpotCheck.Protocol/SpotCheck.Protocol.csproj" />
+    <Project Path="src/SpotCheck.Core/SpotCheck.Core.csproj" />
+    <Project Path="src/SpotCheck.Data/SpotCheck.Data.csproj" />
+    <Project Path="src/SpotCheck.Brain/SpotCheck.Brain.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SpotCheck.Core.Tests/SpotCheck.Core.Tests.csproj" />
+  </Folder>
+</Solution>

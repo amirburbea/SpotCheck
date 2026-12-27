@@ -1,0 +1,42 @@
+# OS / Editors
+.DS_Store
+Thumbs.db
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+
+# .NET
+bin/
+obj/
+TestResults/
+*.nupkg
+*.snupkg
+artifacts/
+
+# Kotlin / Gradle / Android
+.gradle/
+build/
+local.properties
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# Secrets / Local configs
+.env
+*.local.json
+*.pfx
+*.pem
+*.key
+
+# Model weights & audio cache
+models/
+*.gguf
+*.bin
+!tests/fixtures/*.bin
+*.onnx
+*.task
+*.tflite
+*.opus

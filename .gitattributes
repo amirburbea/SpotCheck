@@ -1,0 +1,40 @@
+# Default all text files to LF across Windows and Linux
+* text=auto eol=lf
+
+# Explicit text types
+*.cs      text eol=lf
+*.csproj  text eol=lf
+*.props   text eol=lf
+*.targets text eol=lf
+*.slnx    text eol=lf
+*.json    text eol=lf
+*.kt      text eol=lf
+*.kts     text eol=lf
+*.proto   text eol=lf
+*.sql     text eol=lf
+*.yml     text eol=lf
+*.yaml    text eol=lf
+*.md      text eol=lf
+*.sh      text eol=lf
+Dockerfile text eol=lf
+
+# Windows batch scripts
+*.bat     text eol=crlf
+*.cmd     text eol=crlf
+
+# Binary files
+*.png     binary
+*.jpg     binary
+*.jpeg    binary
+*.webp    binary
+*.ico     binary
+*.jar     binary
+*.so      binary
+*.dll     binary
+*.exe     binary
+*.gguf    binary
+*.onnx    binary
+*.tflite  binary
+*.task    binary
+*.opus    binary
+*.pfx     binary

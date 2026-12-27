@@ -1,0 +1,229 @@
+using Npgsql;
+using SpotCheck.Core;
+using SpotCheck.Core.Abstractions;
+
+namespace SpotCheck.Data;
+
+public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRepository
+{
+    public async Task<IReadOnlyList<GymRecord>> ListVisibleGymsAsync(Guid accountId, CancellationToken ct = default)
+    {
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+        await using var cmd = new NpgsqlCommand("""
+            SELECT gym_id, created_by_account_id, name, visibility, wifi_ssid, latitude, longitude, geofence_radius_m, notes
+            FROM gym
+            WHERE visibility = 'hub' OR created_by_account_id = $1
+            ORDER BY name;
+            """, conn);
+        cmd.Parameters.AddWithValue(accountId);
+
+        var gyms = new List<GymRecord>();
+        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+            gyms.Add(ReadGym(reader));
+
+        return gyms;
+    }
+
+    public async Task<GymRecord> CreateGymAsync(
+        Guid createdByAccountId,
+        string name,
+        string visibility,
+        string? wifiSsid,
+        double? latitude,
+        double? longitude,
+        int geofenceRadiusMeters,
+        string? notes,
+        CancellationToken ct = default)
+    {
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+        await using var cmd = new NpgsqlCommand("""
+            INSERT INTO gym (created_by_account_id, name, visibility, wifi_ssid, latitude, longitude, geofence_radius_m, notes)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            RETURNING gym_id, created_by_account_id, name, visibility, wifi_ssid, latitude, longitude, geofence_radius_m, notes;
+            """, conn);
+
+        cmd.Parameters.AddWithValue(createdByAccountId);
+        cmd.Parameters.AddWithValue(name);
+        cmd.Parameters.AddWithValue(visibility);
+        cmd.Parameters.AddWithValue((object?)wifiSsid ?? DBNull.Value);
+        cmd.Parameters.AddWithValue((object?)latitude ?? DBNull.Value);
+        cmd.Parameters.AddWithValue((object?)longitude ?? DBNull.Value);
+        cmd.Parameters.AddWithValue(geofenceRadiusMeters);
+        cmd.Parameters.AddWithValue((object?)notes ?? DBNull.Value);
+
+        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct);
+        await reader.ReadAsync(ct);
+        return ReadGym(reader);
+    }
+
+    public async Task<bool> PinGymLocationAsync(
+        Guid gymId,
+        double latitude,
+        double longitude,
+        int? geofenceRadiusMeters,
+        CancellationToken ct = default)
+    {
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+        await using var cmd = new NpgsqlCommand("""
+            UPDATE gym
+            SET latitude = $2,
+                longitude = $3,
+                geofence_radius_m = COALESCE($4, geofence_radius_m)
+            WHERE gym_id = $1;
+            """, conn);
+
+        cmd.Parameters.AddWithValue(gymId);
+        cmd.Parameters.AddWithValue(latitude);
+        cmd.Parameters.AddWithValue(longitude);
+        cmd.Parameters.AddWithValue((object?)geofenceRadiusMeters ?? DBNull.Value);
+
+        return await cmd.ExecuteNonQueryAsync(ct) > 0;
+    }
+
+    public async Task<GymRecord?> FindBestMatchAsync(
+        Guid accountId,
+        string? wifiSsid,
+        double? latitude,
+        double? longitude,
+        CancellationToken ct = default)
+    {
+        IReadOnlyList<GymRecord> gyms = await ListVisibleGymsAsync(accountId, ct);
+
+        // Priority 1: WiFi SSID match (works in basement/concrete gyms)
+        if (!string.IsNullOrWhiteSpace(wifiSsid))
+        {
+            GymRecord? ssidMatch = gyms.FirstOrDefault(g =>
+                string.Equals(g.WifiSsid, wifiSsid, StringComparison.OrdinalIgnoreCase));
+            if (ssidMatch is not null)
+                return ssidMatch;
+        }
+
+        // Priority 2: Closest gym within geofence_radius_m via Haversine
+        if (latitude is not null && longitude is not null)
+        {
+            GymRecord? best = null;
+            double bestDist = double.MaxValue;
+            foreach (GymRecord gym in gyms)
+            {
+                if (gym.Latitude is null || gym.Longitude is null)
+                    continue;
+
+                double dist = GeoMath.DistanceMeters(latitude.Value, longitude.Value, gym.Latitude.Value, gym.Longitude.Value);
+                if (dist <= gym.GeofenceRadiusMeters && dist < bestDist)
+                {
+                    bestDist = dist;
+                    best = gym;
+                }
+            }
+            return best;
+        }
+
+        return null;
+    }
+
+    public async Task<IReadOnlyList<GymEquipmentRecord>> ListEquipmentAsync(Guid gymId, CancellationToken ct = default)
+    {
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+        await using var cmd = new NpgsqlCommand("""
+            SELECT equipment_id, gym_id, equipment_type, label, quantity, status, notes, updated_by_account_id
+            FROM gym_equipment
+            WHERE gym_id = $1
+            ORDER BY equipment_type, label;
+            """, conn);
+        cmd.Parameters.AddWithValue(gymId);
+
+        var items = new List<GymEquipmentRecord>();
+        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+            items.Add(ReadEquipment(reader));
+
+        return items;
+    }
+
+    public async Task<GymEquipmentRecord> AddEquipmentAsync(
+        Guid gymId,
+        string equipmentType,
+        string label,
+        int quantity,
+        Guid updatedByAccountId,
+        string? notes,
+        CancellationToken ct = default)
+    {
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+
+        // Ensure canonical equipment_type exists so custom machines can be added smoothly.
+        await using (var ensureType = new NpgsqlCommand("""
+            INSERT INTO equipment_type (equipment_type, display_name, category)
+            VALUES ($1, $1, 'general')
+            ON CONFLICT (equipment_type) DO NOTHING;
+            """, conn))
+        {
+            ensureType.Parameters.AddWithValue(equipmentType);
+            await ensureType.ExecuteNonQueryAsync(ct);
+        }
+
+        await using var cmd = new NpgsqlCommand("""
+            INSERT INTO gym_equipment (gym_id, equipment_type, label, quantity, updated_by_account_id, notes)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            RETURNING equipment_id, gym_id, equipment_type, label, quantity, status, notes, updated_by_account_id;
+            """, conn);
+
+        cmd.Parameters.AddWithValue(gymId);
+        cmd.Parameters.AddWithValue(equipmentType);
+        cmd.Parameters.AddWithValue(label);
+        cmd.Parameters.AddWithValue(quantity);
+        cmd.Parameters.AddWithValue(updatedByAccountId);
+        cmd.Parameters.AddWithValue((object?)notes ?? DBNull.Value);
+
+        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct);
+        await reader.ReadAsync(ct);
+        return ReadEquipment(reader);
+    }
+
+    public async Task<bool> UpdateEquipmentStatusAsync(
+        Guid equipmentId,
+        string status,
+        Guid updatedByAccountId,
+        string? notes,
+        CancellationToken ct = default)
+    {
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+        await using var cmd = new NpgsqlCommand("""
+            UPDATE gym_equipment
+            SET status = $2,
+                updated_by_account_id = $3,
+                notes = COALESCE($4, notes),
+                updated_at = now()
+            WHERE equipment_id = $1;
+            """, conn);
+
+        cmd.Parameters.AddWithValue(equipmentId);
+        cmd.Parameters.AddWithValue(status);
+        cmd.Parameters.AddWithValue(updatedByAccountId);
+        cmd.Parameters.AddWithValue((object?)notes ?? DBNull.Value);
+
+        return await cmd.ExecuteNonQueryAsync(ct) > 0;
+    }
+
+    private static GymRecord ReadGym(NpgsqlDataReader r) => new(
+        GymId: r.GetGuid(0),
+        CreatedByAccountId: r.IsDBNull(1) ? null : r.GetGuid(1),
+        Name: r.GetString(2),
+        Visibility: r.GetString(3),
+        WifiSsid: r.IsDBNull(4) ? null : r.GetString(4),
+        Latitude: r.IsDBNull(5) ? null : r.GetDouble(5),
+        Longitude: r.IsDBNull(6) ? null : r.GetDouble(6),
+        GeofenceRadiusMeters: r.GetInt32(7),
+        Notes: r.IsDBNull(8) ? null : r.GetString(8));
+
+    private static GymEquipmentRecord ReadEquipment(NpgsqlDataReader r) => new(
+        EquipmentId: r.GetGuid(0),
+        GymId: r.GetGuid(1),
+        EquipmentType: r.GetString(2),
+        Label: r.GetString(3),
+        Quantity: r.GetInt32(4),
+        Status: r.GetString(5),
+        Notes: r.IsDBNull(6) ? null : r.GetString(6),
+        UpdatedByAccountId: r.IsDBNull(7) ? null : r.GetGuid(7));
+}

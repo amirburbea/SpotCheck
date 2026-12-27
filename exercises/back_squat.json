@@ -1,0 +1,88 @@
+{
+  "id": "back_squat",
+  "displayName": "Back Squat",
+  "trackingMode": "reps",
+  "movementPattern": "squat",
+  "requiredEquipment": ["barbell_rack", "barbell"],
+  "substituteGroup": "quad_dominant_compound",
+  "requiredJoints": [
+    "left_shoulder",
+    "right_shoulder",
+    "left_hip",
+    "right_hip",
+    "left_knee",
+    "right_knee",
+    "left_ankle",
+    "right_ankle"
+  ],
+  "metrics": {
+    "kneeAngle": {
+      "fn": "angle3pt",
+      "joints": ["hip", "knee", "ankle"],
+      "side": "avg"
+    },
+    "torsoLean": {
+      "fn": "angleToVertical",
+      "joints": ["hip", "shoulder"],
+      "side": "avg"
+    },
+    "kneeSymmetry": {
+      "fn": "symmetryDelta",
+      "metric": "kneeAngle"
+    },
+    "kneeValgus": {
+      "fn": "lateralOffset",
+      "joints": ["hip", "knee", "ankle"],
+      "side": "worst"
+    }
+  },
+  "repCycle": {
+    "driver": "kneeAngle",
+    "direction": "descending_then_ascending",
+    "topThreshold": 160,
+    "bottomThreshold": 100,
+    "debounceFrames": 3,
+    "minRepDurationMs": 800
+  },
+  "formRules": [
+    {
+      "id": "shallow_depth",
+      "metric": "kneeAngle",
+      "phase": "bottom",
+      "preferredAngle": "side",
+      "condition": "gt",
+      "threshold": 95,
+      "severity": "warn",
+      "cueText": "A little deeper",
+      "audioFocus": "duck",
+      "highlightJoints": ["left_hip", "right_hip", "left_knee", "right_knee"],
+      "cooldownMs": 3000
+    },
+    {
+      "id": "knees_in",
+      "metric": "kneeValgus",
+      "phase": "ascending",
+      "preferredAngle": "front",
+      "condition": "gt",
+      "threshold": 0.05,
+      "severity": "warn",
+      "cueText": "Knees out",
+      "audioFocus": "duck",
+      "highlightJoints": ["left_knee", "right_knee"],
+      "cooldownMs": 2500
+    },
+    {
+      "id": "excessive_torso_lean",
+      "metric": "torsoLean",
+      "phase": "ascending",
+      "preferredAngle": "side",
+      "condition": "gt",
+      "threshold": 50,
+      "severity": "warn",
+      "cueText": "Chest up",
+      "audioFocus": "duck",
+      "highlightJoints": ["left_shoulder", "right_shoulder", "left_hip", "right_hip"],
+      "cooldownMs": 3000
+    }
+  ]
+}

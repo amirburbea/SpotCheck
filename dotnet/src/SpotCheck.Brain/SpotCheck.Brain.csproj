@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <RootNamespace>SpotCheck.Brain</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\SpotCheck.Core\SpotCheck.Core.csproj" />
+    <ProjectReference Include="..\SpotCheck.Data\SpotCheck.Data.csproj" />
+    <ProjectReference Include="..\SpotCheck.Protocol\SpotCheck.Protocol.csproj" />
+  </ItemGroup>
+</Project>

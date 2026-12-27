@@ -1,0 +1,49 @@
+services:
+  postgres:
+    image: postgres:18
+    container_name: spotcheck-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-spotcheck}
+      POSTGRES_USER: ${POSTGRES_USER:-spotcheck}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+    ports:
+      - "5432:5432"
+    volumes:
+      - spotcheck_pgdata:/var/lib/postgresql
+      - ../db:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-spotcheck} -d ${POSTGRES_DB:-spotcheck}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Headless Debian: enable with GPU profile when running Qwen4-35B-A3B locally
+  llama-server:
+    image: ghcr.io/ggml-org/llama.cpp:server-cuda
+    container_name: spotcheck-llama
+    profiles: ["ai"]
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ${MODELS_DIR:-/opt/spotcheck/models}:/models:ro
+    command:
+      - -m
+      - /models/${LLAMA_MODEL_FILE:-Qwen4-35B-A3B-UD-IQ4_XS.gguf}
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - -c
+      - "8192"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+volumes:
+  spotcheck_pgdata:
