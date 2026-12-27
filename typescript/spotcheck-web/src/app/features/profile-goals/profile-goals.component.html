@@ -51,7 +51,7 @@
             [matTooltip]="profileModel().defaultDurationMin ? profileModel().defaultDurationMin + ' min' : 'Open'"
           >
             @for (opt of durationOptions; track opt.label) {
-              <mat-option [value]="opt.value" [matTooltip]="opt.label" matTooltipPosition="right">
+              <mat-option [value]="opt.value" [matTooltip]="opt.label" matTooltipPosition="right" matTooltipTouchGestures="off">
                 {{ opt.label }}
               </mat-option>
             }
@@ -64,8 +64,8 @@
             [formField]="profileForm.defaultWeightUnit"
             [matTooltip]="profileModel().defaultWeightUnit === 'lb' ? 'Pounds (lb)' : 'Kilograms (kg)'"
           >
-            <mat-option value="lb" matTooltip="Pounds (lb)" matTooltipPosition="right">lb</mat-option>
-            <mat-option value="kg" matTooltip="Kilograms (kg)" matTooltipPosition="right">kg</mat-option>
+            <mat-option value="lb" matTooltip="Pounds (lb)" matTooltipPosition="right" matTooltipTouchGestures="off">lb</mat-option>
+            <mat-option value="kg" matTooltip="Kilograms (kg)" matTooltipPosition="right" matTooltipTouchGestures="off">kg</mat-option>
           </mat-select>
         </mat-form-field>
 
@@ -73,7 +73,7 @@
           <mat-label>Preferred split</mat-label>
           <mat-select [formField]="profileForm.preferredSplit">
             @for (opt of splitOptions; track opt.value) {
-              <mat-option [value]="opt.value" [matTooltip]="opt.label" matTooltipPosition="right">
+              <mat-option [value]="opt.value" [matTooltip]="opt.label" matTooltipPosition="right" matTooltipTouchGestures="off">
                 {{ opt.label }}
               </mat-option>
             }
@@ -201,7 +201,7 @@
           <mat-label>Coach tone</mat-label>
           <mat-select [formField]="profileForm.coachingTone">
             @for (opt of toneOptions; track opt.value) {
-              <mat-option [value]="opt.value" [matTooltip]="opt.label" matTooltipPosition="right">
+              <mat-option [value]="opt.value" [matTooltip]="opt.label" matTooltipPosition="right" matTooltipTouchGestures="off">
                 {{ opt.label }}
               </mat-option>
             }
@@ -212,7 +212,7 @@
           <mat-label>Cue verbosity</mat-label>
           <mat-select [formField]="profileForm.cueVerbosity">
             @for (opt of verbosityOptions; track opt.value) {
-              <mat-option [value]="opt.value" [matTooltip]="opt.label" matTooltipPosition="right">
+              <mat-option [value]="opt.value" [matTooltip]="opt.label" matTooltipPosition="right" matTooltipTouchGestures="off">
                 {{ opt.label }}
               </mat-option>
             }
@@ -223,7 +223,7 @@
           <mat-label>Rest timer style</mat-label>
           <mat-select [formField]="profileForm.restTimerStyle">
             @for (opt of restStyleOptions; track opt.value) {
-              <mat-option [value]="opt.value" [matTooltip]="opt.label" matTooltipPosition="right">
+              <mat-option [value]="opt.value" [matTooltip]="opt.label" matTooltipPosition="right" matTooltipTouchGestures="off">
                 {{ opt.label }}
               </mat-option>
             }
@@ -256,13 +256,13 @@
       <mat-form-field appearance="outline" class="full-width">
         <mat-label>Squat depth threshold</mat-label>
         <mat-select [formField]="profileForm.squatDepthOverrideDeg">
-          <mat-option [value]="null" matTooltip="Standard parallel (95°)" matTooltipPosition="right">
+          <mat-option [value]="null" matTooltip="Standard parallel (95°)" matTooltipPosition="right" matTooltipTouchGestures="off">
             Standard parallel (95°)
           </mat-option>
-          <mat-option [value]="105" matTooltip="Mobility-friendly (105°)" matTooltipPosition="right">
+          <mat-option [value]="105" matTooltip="Mobility-friendly (105°)" matTooltipPosition="right" matTooltipTouchGestures="off">
             Mobility-friendly (105°)
           </mat-option>
-          <mat-option [value]="85" matTooltip="Deep / ATG (85°)" matTooltipPosition="right">
+          <mat-option [value]="85" matTooltip="Deep / ATG (85°)" matTooltipPosition="right" matTooltipTouchGestures="off">
             Deep / ATG (85°)
           </mat-option>
         </mat-select>
