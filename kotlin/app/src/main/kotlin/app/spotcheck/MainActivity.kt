@@ -37,6 +37,7 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -405,6 +406,30 @@ class MainActivity : FragmentActivity() {
                                 unselectedTextColor = palette.text,
                             )
 
+                            if (appMode == AppMode.SPOTTER && activeWebRoute != null) {
+                                NavigationDrawerItem(
+                                    label = {
+                                        Text(
+                                            text = "← Back to Workout",
+                                            color = palette.accent,
+                                            fontFamily = GoogleSansText,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    },
+                                    selected = false,
+                                    colors = itemColors,
+                                    onClick = {
+                                        activeWebRoute = null
+                                        uiScope.launch { drawerState.close() }
+                                        lifecycleScope.launch { bootstrapHubAfterSignIn() }
+                                    },
+                                )
+                                HorizontalDivider(
+                                    color = palette.border,
+                                    modifier = Modifier.padding(vertical = 4.dp),
+                                )
+                            }
+
                             val targetMode = if (appMode == AppMode.SPOTTER) AppMode.COMPANION else AppMode.SPOTTER
                             NavigationDrawerItem(
                                 label = {
@@ -657,20 +682,23 @@ class MainActivity : FragmentActivity() {
                         AppMode.SPOTTER -> {
                             val webRoute = activeWebRoute
                             if (webRoute != null) {
-                                EmbeddedWebScreen(
-                                    title = webRoute.title,
-                                    baseUrl = brainBaseUrl,
-                                    path = webRoute.path,
-                                    oidcIdentity = hubProfile?.oidcIdentity
-                                        ?: (authState as? AuthState.SignedIn)?.displayName
-                                        ?: "Athlete",
-                                    themePreference = themePref,
-                                    getAccessToken = { authManager.getAccessToken() },
-                                    onClose = {
-                                        activeWebRoute = null
-                                        lifecycleScope.launch { bootstrapHubAfterSignIn() }
-                                    },
-                                )
+                                key(webRoute.path, themePref) {
+                                    EmbeddedWebScreen(
+                                        title = webRoute.title,
+                                        baseUrl = brainBaseUrl,
+                                        path = webRoute.path,
+                                        oidcIdentity = hubProfile?.oidcIdentity
+                                            ?: (authState as? AuthState.SignedIn)?.displayName
+                                            ?: "Athlete",
+                                        themePreference = themePref,
+                                        getAccessToken = { authManager.getAccessToken() },
+                                        onOpenMenu = { uiScope.launch { drawerState.open() } },
+                                        onClose = {
+                                            activeWebRoute = null
+                                            lifecycleScope.launch { bootstrapHubAfterSignIn() }
+                                        },
+                                    )
+                                }
                             } else {
                             val activeSource = poseSource
                             val frame = activeSource?.latestFrame?.collectAsState()?.value

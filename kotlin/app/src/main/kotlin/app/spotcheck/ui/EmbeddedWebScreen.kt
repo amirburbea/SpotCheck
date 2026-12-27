@@ -5,6 +5,7 @@ import android.net.Uri
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -53,12 +54,15 @@ fun EmbeddedWebScreen(
     oidcIdentity: String,
     themePreference: ThemePreference,
     getAccessToken: suspend () -> String,
+    onOpenMenu: () -> Unit,
     onClose: () -> Unit,
 ) {
     val c = SpotCheckPalette.colors
     val scope = rememberCoroutineScope()
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     val fullUrl = "${baseUrl.trimEnd('/')}/${path.trimStart('/')}"
+
+    BackHandler(onBack = onClose)
     val parsedBase = Uri.parse(baseUrl)
     val trustedOrigin = buildString {
         append(parsedBase.scheme ?: "http")
@@ -84,8 +88,14 @@ fun EmbeddedWebScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = onClose) {
-                Text("← Back", color = c.accent, fontFamily = GoogleSansText, fontWeight = FontWeight.Medium)
+            TextButton(onClick = onOpenMenu) {
+                Text(
+                    text = "☰",
+                    color = c.text,
+                    fontFamily = GoogleSansDisplay,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
             Text(
                 text = title,
