@@ -134,8 +134,8 @@ class MainActivity : FragmentActivity() {
     private var tempC by mutableFloatStateOf(30f)
 
     // CUJ workout session state
-    private var availableGyms by mutableStateOf(listOf("One Rincon Gym", "Home Gym"))
-    private var selectedGymName by mutableStateOf("One Rincon Gym")
+    private var availableGyms by mutableStateOf<List<String>>(emptyList())
+    private var selectedGymName by mutableStateOf("No gym selected")
     private var workoutExercises by mutableStateOf(DefaultAlphaExercises)
     private var currentExerciseIndex by mutableIntStateOf(0)
     private var currentSetNumber by mutableIntStateOf(1)
@@ -484,23 +484,41 @@ class MainActivity : FragmentActivity() {
                                     fontSize = 12.sp,
                                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                                 )
-                                for (gym in availableGyms) {
-                                    val isCurrent = gym == selectedGymName
+                                if (availableGyms.isEmpty()) {
                                     NavigationDrawerItem(
                                         label = {
                                             Text(
-                                                text = if (isCurrent) "$gym ✓" else gym,
-                                                color = if (isCurrent) palette.accent else palette.text,
+                                                text = "No gyms yet — open Gym Builder",
+                                                color = palette.muted,
                                                 fontFamily = GoogleSansText,
                                             )
                                         },
                                         selected = false,
                                         colors = itemColors,
                                         onClick = {
-                                            selectedGymName = gym
                                             uiScope.launch { drawerState.close() }
+                                            activeWebRoute = EmbeddedWebRoute("Gym Builder", "/gyms")
                                         },
                                     )
+                                } else {
+                                    for (gym in availableGyms) {
+                                        val isCurrent = gym == selectedGymName
+                                        NavigationDrawerItem(
+                                            label = {
+                                                Text(
+                                                    text = if (isCurrent) "$gym ✓" else gym,
+                                                    color = if (isCurrent) palette.accent else palette.text,
+                                                    fontFamily = GoogleSansText,
+                                                )
+                                            },
+                                            selected = false,
+                                            colors = itemColors,
+                                            onClick = {
+                                                selectedGymName = gym
+                                                uiScope.launch { drawerState.close() }
+                                            },
+                                        )
+                                    }
                                 }
 
                                 HorizontalDivider(
@@ -1063,11 +1081,11 @@ class MainActivity : FragmentActivity() {
                     else ex.copy(weightUnit = profile.defaultWeightUnit)
                 }
                 val gyms = hubClient.fetchGyms(brainBaseUrl, token)
-                if (gyms.isNotEmpty()) {
-                    availableGyms = gyms.map { it.name }
-                    if (selectedGymName !in availableGyms) {
-                        selectedGymName = availableGyms.first()
-                    }
+                availableGyms = gyms.map { it.name }
+                selectedGymName = when {
+                    availableGyms.isEmpty() -> "No gym selected"
+                    selectedGymName in availableGyms -> selectedGymName
+                    else -> availableGyms.first()
                 }
             }
             is AccountBootstrapResult.Unreachable -> {
