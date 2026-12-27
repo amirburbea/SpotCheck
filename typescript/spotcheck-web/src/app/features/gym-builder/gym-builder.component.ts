@@ -7,7 +7,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { FormField, form, max, min, minLength, required } from '@angular/forms/signals';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatChipsModule } from '@angular/material/chips';
@@ -15,13 +15,10 @@ import { MatDividerModule } from '@angular/material/divider';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
-import { MatMenuModule } from '@angular/material/menu';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
-import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { LocalAuthTokenService } from '../../core/auth-token.service';
 import { GymApiService } from '../../core/gym-api.service';
 import {
   EQUIPMENT_CATALOG,
@@ -33,13 +30,35 @@ import {
 } from '../../core/gym.models';
 
 type StatusFilter = 'all' | EquipmentStatus;
-type ColorSchemePref = 'system' | 'light' | 'dark';
+
+interface AddEquipmentModel {
+  equipmentType: string;
+  label: string;
+  quantity: number;
+  unit: WeightUnit;
+  notes: string;
+}
+
+interface EditEquipmentModel {
+  equipmentType: string;
+  label: string;
+  quantity: number;
+  notes: string;
+}
+
+interface NewGymModel {
+  name: string;
+  visibility: GymVisibility;
+  wifiSsid: string;
+  geofenceRadiusMeters: number;
+  notes: string;
+}
 
 @Component({
   selector: 'app-gym-builder',
   standalone: true,
   imports: [
-    FormsModule,
+    FormField,
     MatButtonModule,
     MatCardModule,
     MatChipsModule,
@@ -47,11 +66,9 @@ type ColorSchemePref = 'system' | 'light' | 'dark';
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
-    MatMenuModule,
     MatSelectModule,
     MatSlideToggleModule,
     MatSnackBarModule,
-    MatToolbarModule,
     MatTooltipModule,
   ],
   templateUrl: './gym-builder.component.html',
@@ -59,7 +76,6 @@ type ColorSchemePref = 'system' | 'light' | 'dark';
 })
 export class GymBuilderComponent implements OnInit {
   private readonly api = inject(GymApiService);
-  private readonly auth = inject(LocalAuthTokenService);
   private readonly snackBar = inject(MatSnackBar);
 
   private readonly newGymDialog = viewChild<ElementRef<HTMLDialogElement>>('newGymDialog');
@@ -67,7 +83,6 @@ export class GymBuilderComponent implements OnInit {
 
   readonly catalog = EQUIPMENT_CATALOG;
   readonly apiMode = this.api.mode;
-  readonly colorScheme = signal<ColorSchemePref>('system');
 
   readonly gyms = signal<GymRecord[]>([]);
   readonly selectedGymId = signal<string | null>(null);
@@ -101,82 +116,50 @@ export class GymBuilderComponent implements OnInit {
     () => this.equipment().filter((e) => e.status === 'out_of_order').length,
   );
 
-  // Quick-add equipment form state
-  protected eqType = signal<string>('squat_rack');
-  protected eqLabel = signal<string>('');
-  protected eqQuantity = signal<number>(1);
-  protected eqUnit = signal<WeightUnit>('lb');
-  protected eqNotes = signal<string>('');
+  // Signal Form: Quick-add equipment
+  readonly addEqModel = signal<AddEquipmentModel>({
+    equipmentType: 'squat_rack',
+    label: '',
+    quantity: 1,
+    unit: 'lb',
+    notes: '',
+  });
+  readonly addEqForm = form(this.addEqModel, (f) => {
+    min(f.quantity, 1);
+    max(f.quantity, 50);
+  });
 
-  // Inline edit equipment state
-  protected editingEquipmentId = signal<string | null>(null);
-  protected editEqType = signal<string>('squat_rack');
-  protected editEqLabel = signal<string>('');
-  protected editEqQuantity = signal<number>(1);
-  protected editEqNotes = signal<string>('');
+  // Signal Form: Inline edit equipment
+  readonly editingEquipmentId = signal<string | null>(null);
+  readonly editEqModel = signal<EditEquipmentModel>({
+    equipmentType: 'squat_rack',
+    label: '',
+    quantity: 1,
+    notes: '',
+  });
+  readonly editEqForm = form(this.editEqModel, (f) => {
+    required(f.label);
+    min(f.quantity, 1);
+    max(f.quantity, 50);
+  });
 
-  // Create Gym modal form state
-  protected newGymName = signal<string>('');
-  protected newGymVisibility = signal<GymVisibility>('hub');
-  protected newGymWifiSsid = signal<string>('');
-  protected newGymRadius = signal<number>(150);
-  protected newGymNotes = signal<string>('');
-
-  // Dev token quick-edit
-  protected readonly bearerToken = this.auth.bearerToken;
+  // Signal Form: Create New Gym modal
+  readonly newGymModel = signal<NewGymModel>({
+    name: '',
+    visibility: 'hub',
+    wifiSsid: '',
+    geofenceRadiusMeters: 150,
+    notes: '',
+  });
+  readonly newGymForm = form(this.newGymModel, (f) => {
+    required(f.name);
+    minLength(f.name, 2);
+    min(f.geofenceRadiusMeters, 25);
+    max(f.geofenceRadiusMeters, 1000);
+  });
 
   async ngOnInit(): Promise<void> {
-    this.restoreColorScheme();
     await this.refreshGyms();
-  }
-
-  setColorScheme(pref: ColorSchemePref): void {
-    this.applyColorScheme(pref);
-  }
-
-  colorSchemeIcon(): string {
-    switch (this.colorScheme()) {
-      case 'light':
-        return 'light_mode';
-      case 'dark':
-        return 'dark_mode';
-      default:
-        return 'contrast';
-    }
-  }
-
-  colorSchemeLabel(): string {
-    switch (this.colorScheme()) {
-      case 'light':
-        return 'Light';
-      case 'dark':
-        return 'Dark';
-      default:
-        return 'System';
-    }
-  }
-
-  private applyColorScheme(pref: ColorSchemePref): void {
-    this.colorScheme.set(pref);
-    document.documentElement.style.colorScheme = pref === 'system' ? 'light dark' : pref;
-    try {
-      globalThis.localStorage?.setItem('spotcheck_color_scheme', pref);
-    } catch {
-      // Ignore storage restrictions
-    }
-  }
-
-  private restoreColorScheme(): void {
-    try {
-      const saved = globalThis.localStorage?.getItem('spotcheck_color_scheme');
-      if (saved === 'light' || saved === 'dark' || saved === 'system') {
-        this.applyColorScheme(saved);
-        return;
-      }
-    } catch {
-      // Ignore storage restrictions
-    }
-    this.applyColorScheme('system');
   }
 
   async refreshGyms(): Promise<void> {
@@ -212,35 +195,34 @@ export class GymBuilderComponent implements OnInit {
     this.equipment.set(items);
   }
 
-  onEquipmentTypeChange(slug: string): void {
-    this.eqType.set(slug);
+  onAddEquipmentTypeSelected(slug: string): void {
     const match = this.catalog.find((c) => c.slug === slug);
     if (match) {
-      this.eqUnit.set(match.defaultUnit);
+      this.addEqModel.update((m) => ({ ...m, unit: match.defaultUnit }));
     }
   }
 
-  async addEquipment(): Promise<void> {
+  async addEquipment(event: Event): Promise<void> {
+    event.preventDefault();
     const gym = this.selectedGym();
     if (!gym) return;
 
-    const match = this.catalog.find((c) => c.slug === this.eqType());
-    const label = this.eqLabel().trim() || match?.displayName || this.eqType();
-    const rawNotes = this.eqNotes().trim();
-    const unitNote = `unit:${this.eqUnit()}`;
+    const m = this.addEqModel();
+    const match = this.catalog.find((c) => c.slug === m.equipmentType);
+    const label = m.label.trim() || match?.displayName || m.equipmentType;
+    const rawNotes = m.notes.trim();
+    const unitNote = `unit:${m.unit}`;
     const combinedNotes = rawNotes ? `${rawNotes} (${unitNote})` : unitNote;
 
     const created = await this.api.addEquipment(gym.gymId, {
-      equipmentType: this.eqType(),
+      equipmentType: m.equipmentType,
       label,
-      quantity: Math.max(1, Number(this.eqQuantity()) || 1),
+      quantity: Math.max(1, Number(m.quantity) || 1),
       notes: combinedNotes,
     });
 
     this.equipment.update((list) => [...list, created]);
-    this.eqLabel.set('');
-    this.eqQuantity.set(1);
-    this.eqNotes.set('');
+    this.addEqModel.update((cur) => ({ ...cur, label: '', quantity: 1, notes: '' }));
     this.snackBar.open(`Added "${created.label}" to ${gym.name}`, 'Dismiss', { duration: 2500 });
   }
 
@@ -257,23 +239,27 @@ export class GymBuilderComponent implements OnInit {
 
   startEditEquipment(item: GymEquipmentRecord): void {
     this.editingEquipmentId.set(item.equipmentId);
-    this.editEqType.set(item.equipmentType);
-    this.editEqLabel.set(item.label);
-    this.editEqQuantity.set(item.quantity);
-    this.editEqNotes.set(item.notes ?? '');
+    this.editEqModel.set({
+      equipmentType: item.equipmentType,
+      label: item.label,
+      quantity: item.quantity,
+      notes: item.notes ?? '',
+    });
   }
 
   cancelEditEquipment(): void {
     this.editingEquipmentId.set(null);
   }
 
-  async saveEditEquipment(item: GymEquipmentRecord): Promise<void> {
-    const label = this.editEqLabel().trim() || this.equipmentDisplayName(this.editEqType());
+  async saveEditEquipment(event: Event, item: GymEquipmentRecord): Promise<void> {
+    event.preventDefault();
+    const m = this.editEqModel();
+    const label = m.label.trim() || this.equipmentDisplayName(m.equipmentType);
     const updated = await this.api.updateEquipment(item.gymId, item.equipmentId, {
-      equipmentType: this.editEqType(),
+      equipmentType: m.equipmentType,
       label,
-      quantity: Math.max(1, Number(this.editEqQuantity()) || 1),
-      notes: this.editEqNotes().trim() || null,
+      quantity: Math.max(1, Number(m.quantity) || 1),
+      notes: m.notes.trim() || null,
     });
     this.equipment.update((list) =>
       list.map((e) => (e.equipmentId === item.equipmentId ? updated : e)),
@@ -292,11 +278,13 @@ export class GymBuilderComponent implements OnInit {
   }
 
   openNewGymModal(): void {
-    this.newGymName.set('');
-    this.newGymVisibility.set('hub');
-    this.newGymWifiSsid.set('');
-    this.newGymRadius.set(150);
-    this.newGymNotes.set('');
+    this.newGymModel.set({
+      name: '',
+      visibility: 'hub',
+      wifiSsid: '',
+      geofenceRadiusMeters: 150,
+      notes: '',
+    });
     this.newGymDialog()?.nativeElement.showModal();
   }
 
@@ -342,16 +330,18 @@ export class GymBuilderComponent implements OnInit {
     });
   }
 
-  async submitNewGym(): Promise<void> {
-    const name = this.newGymName().trim();
+  async submitNewGym(event: Event): Promise<void> {
+    event.preventDefault();
+    const m = this.newGymModel();
+    const name = m.name.trim();
     if (!name) return;
 
     const created = await this.api.createGym({
       name,
-      visibility: this.newGymVisibility(),
-      wifiSsid: this.newGymWifiSsid().trim() || null,
-      geofenceRadiusMeters: Math.max(25, Number(this.newGymRadius()) || 150),
-      notes: this.newGymNotes().trim() || null,
+      visibility: m.visibility,
+      wifiSsid: m.wifiSsid.trim() || null,
+      geofenceRadiusMeters: Math.max(25, Number(m.geofenceRadiusMeters) || 150),
+      notes: m.notes.trim() || null,
     });
 
     this.gyms.update((list) => [...list, created]);

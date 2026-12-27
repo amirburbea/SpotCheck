@@ -1,0 +1,276 @@
+<div class="profile-page">
+  <div class="page-header">
+    <div>
+      <h1>Profile &amp; Goals</h1>
+      <p class="subtitle">
+        Personalize how SpotCheck addresses you, builds workouts, and tunes form cues.
+      </p>
+    </div>
+
+    <div class="header-actions">
+      <span
+        class="mode-pill"
+        [class.live]="apiMode() === 'live'"
+        [matTooltip]="apiMode() === 'live' ? 'Synced with SpotCheck.Brain (/api/account/me)' : 'Brain offline — saving to browser preview storage'"
+      >
+        {{ apiMode() === 'live' ? 'Brain live' : 'Local preview' }}
+      </span>
+      <button mat-flat-button type="button" (click)="save()" [disabled]="saving()">
+        <mat-icon fontSet="material-symbols-outlined">save</mat-icon>
+        Save profile
+      </button>
+    </div>
+  </div>
+
+  <div class="profile-grid">
+    <!-- 1. Identity & Training Defaults -->
+    <mat-card appearance="outlined" class="profile-card">
+      <h2 class="section-heading">Identity &amp; training defaults</h2>
+
+      <div class="form-grid">
+        <mat-form-field appearance="outline" class="span-2">
+          <mat-label>Preferred name (optional)</mat-label>
+          <input
+            matInput
+            [formField]="profileForm.preferredName"
+            [placeholder]="oidcIdentity()"
+          />
+          <mat-hint>Leave blank to use your OIDC identity ({{ oidcIdentity() }})</mat-hint>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Default workout duration</mat-label>
+          <mat-select
+            [formField]="profileForm.defaultDurationMin"
+            [matTooltip]="profileModel().defaultDurationMin ? profileModel().defaultDurationMin + ' min' : 'Open'"
+          >
+            @for (opt of durationOptions; track opt.label) {
+              <mat-option [value]="opt.value" [matTooltip]="opt.label" matTooltipPosition="right">
+                {{ opt.label }}
+              </mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Default weight unit</mat-label>
+          <mat-select
+            [formField]="profileForm.defaultWeightUnit"
+            [matTooltip]="profileModel().defaultWeightUnit === 'lb' ? 'Pounds (lb)' : 'Kilograms (kg)'"
+          >
+            <mat-option value="lb" matTooltip="Pounds (lb)" matTooltipPosition="right">lb</mat-option>
+            <mat-option value="kg" matTooltip="Kilograms (kg)" matTooltipPosition="right">kg</mat-option>
+          </mat-select>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Preferred split</mat-label>
+          <mat-select [formField]="profileForm.preferredSplit">
+            @for (opt of splitOptions; track opt.value) {
+              <mat-option [value]="opt.value" [matTooltip]="opt.label" matTooltipPosition="right">
+                {{ opt.label }}
+              </mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Days per week</mat-label>
+          <input matInput type="number" [formField]="profileForm.daysPerWeek" />
+        </mat-form-field>
+      </div>
+    </mat-card>
+
+    <!-- 2. Goal Blend -->
+    <mat-card appearance="outlined" class="profile-card">
+      <h2 class="section-heading">Goal priorities (1–5)</h2>
+      <p class="card-hint">
+        SpotCheck never assumes goals from demographics—blend what matters most to you right now.
+      </p>
+
+      <div class="slider-list">
+        <div class="slider-row">
+          <label class="slider-label" for="goal-strength">
+            <span>Strength</span>
+            <strong>{{ profileModel().strength }} / 5</strong>
+          </label>
+          <input
+            id="goal-strength"
+            class="goal-range"
+            type="range"
+            step="1"
+            [formField]="profileForm.strength"
+          />
+        </div>
+
+        <div class="slider-row">
+          <label class="slider-label" for="goal-hypertrophy">
+            <span>Hypertrophy (Muscle)</span>
+            <strong>{{ profileModel().hypertrophy }} / 5</strong>
+          </label>
+          <input
+            id="goal-hypertrophy"
+            class="goal-range"
+            type="range"
+            step="1"
+            [formField]="profileForm.hypertrophy"
+          />
+        </div>
+
+        <div class="slider-row">
+          <label class="slider-label" for="goal-cardio">
+            <span>Cardio &amp; Conditioning</span>
+            <strong>{{ profileModel().cardioConditioning }} / 5</strong>
+          </label>
+          <input
+            id="goal-cardio"
+            class="goal-range"
+            type="range"
+            step="1"
+            [formField]="profileForm.cardioConditioning"
+          />
+        </div>
+
+        <div class="slider-row">
+          <label class="slider-label" for="goal-fatloss">
+            <span>Fat Loss / Recomp</span>
+            <strong>{{ profileModel().fatLossRecomp }} / 5</strong>
+          </label>
+          <input
+            id="goal-fatloss"
+            class="goal-range"
+            type="range"
+            step="1"
+            [formField]="profileForm.fatLossRecomp"
+          />
+        </div>
+
+        <div class="slider-row">
+          <label class="slider-label" for="goal-mobility">
+            <span>Mobility &amp; Longevity</span>
+            <strong>{{ profileModel().mobilityLongevity }} / 5</strong>
+          </label>
+          <input
+            id="goal-mobility"
+            class="goal-range"
+            type="range"
+            step="1"
+            [formField]="profileForm.mobilityLongevity"
+          />
+        </div>
+      </div>
+
+      <mat-form-field appearance="outline" class="full-width">
+        <mat-label>Specific target or event (optional)</mat-label>
+        <input
+          matInput
+          [formField]="profileForm.customGoalTarget"
+          placeholder="e.g. Ski season quad endurance, 315 lb squat, 10k prep"
+        />
+      </mat-form-field>
+    </mat-card>
+
+    <!-- 3. Modality & Coaching Style -->
+    <mat-card appearance="outlined" class="profile-card">
+      <h2 class="section-heading">Modalities &amp; coaching style</h2>
+
+      <div class="chip-section">
+        <span class="field-caption">Preferred modalities</span>
+        <mat-chip-listbox multiple aria-label="Preferred workout modalities">
+          @for (m of modalityOptions; track m.id) {
+            <mat-chip-option
+              [selected]="hasValue('modalities', m.id)"
+              (selectionChange)="toggleListValue('modalities', m.id)"
+            >
+              {{ m.label }}
+            </mat-chip-option>
+          }
+        </mat-chip-listbox>
+      </div>
+
+      <mat-divider class="section-divider" />
+
+      <div class="form-grid">
+        <mat-form-field appearance="outline" class="span-2">
+          <mat-label>Coach tone</mat-label>
+          <mat-select [formField]="profileForm.coachingTone">
+            @for (opt of toneOptions; track opt.value) {
+              <mat-option [value]="opt.value" [matTooltip]="opt.label" matTooltipPosition="right">
+                {{ opt.label }}
+              </mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Cue verbosity</mat-label>
+          <mat-select [formField]="profileForm.cueVerbosity">
+            @for (opt of verbosityOptions; track opt.value) {
+              <mat-option [value]="opt.value" [matTooltip]="opt.label" matTooltipPosition="right">
+                {{ opt.label }}
+              </mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Rest timer style</mat-label>
+          <mat-select [formField]="profileForm.restTimerStyle">
+            @for (opt of restStyleOptions; track opt.value) {
+              <mat-option [value]="opt.value" [matTooltip]="opt.label" matTooltipPosition="right">
+                {{ opt.label }}
+              </mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      </div>
+    </mat-card>
+
+    <!-- 4. Injuries & Mobility Overrides -->
+    <mat-card appearance="outlined" class="profile-card">
+      <h2 class="section-heading">Injuries &amp; mobility overrides</h2>
+      <p class="card-hint">
+        Shared with both the deterministic form engine and the AI coach so cues respect your body.
+      </p>
+
+      <div class="chip-section">
+        <span class="field-caption">Areas to watch</span>
+        <mat-chip-listbox multiple aria-label="Mobility and injury considerations">
+          @for (tag of mobilityOptions; track tag.id) {
+            <mat-chip-option
+              [selected]="hasValue('mobilityTags', tag.id)"
+              (selectionChange)="toggleListValue('mobilityTags', tag.id)"
+            >
+              {{ tag.label }}
+            </mat-chip-option>
+          }
+        </mat-chip-listbox>
+      </div>
+
+      <mat-form-field appearance="outline" class="full-width">
+        <mat-label>Squat depth threshold</mat-label>
+        <mat-select [formField]="profileForm.squatDepthOverrideDeg">
+          <mat-option [value]="null" matTooltip="Standard parallel (95°)" matTooltipPosition="right">
+            Standard parallel (95°)
+          </mat-option>
+          <mat-option [value]="105" matTooltip="Mobility-friendly (105°)" matTooltipPosition="right">
+            Mobility-friendly (105°)
+          </mat-option>
+          <mat-option [value]="85" matTooltip="Deep / ATG (85°)" matTooltipPosition="right">
+            Deep / ATG (85°)
+          </mat-option>
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" class="full-width">
+        <mat-label>Additional injury or mobility notes</mat-label>
+        <textarea
+          matInput
+          rows="2"
+          [formField]="profileForm.injuryNotes"
+          placeholder="e.g. Avoid behind-the-neck presses; prefer neutral-grip pull-ups"
+        ></textarea>
+      </mat-form-field>
+    </mat-card>
+  </div>
+</div>

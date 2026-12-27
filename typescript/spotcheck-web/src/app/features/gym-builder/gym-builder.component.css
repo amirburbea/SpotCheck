@@ -1,38 +1,16 @@
-.top-bar {
+.gym-page-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  min-height: 48px;
-  padding: 0 16px;
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 14px 16px 0;
 }
 
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.brand-icon {
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  display: block;
-}
-
-.brand-title {
-  font-family: 'Montserrat', 'Google Sans Flex', system-ui, -apple-system, sans-serif;
-  font-weight: 700;
-  font-size: 1.05rem;
-  letter-spacing: -0.02em;
-}
-
-.brand-subtitle {
-  color: var(--muted);
-  font-size: 0.875rem;
+.gym-page-header h1 {
+  font-size: 1.4rem;
+  font-weight: 600;
 }
 
 .toolbar-actions {

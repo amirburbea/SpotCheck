@@ -1,1 +1,42 @@
+<mat-toolbar class="app-bar">
+  <div class="nav-left">
+    <a class="brand" routerLink="/gyms">
+      <img src="favicon.png" alt="" class="brand-icon" width="24" height="24" />
+      <span class="brand-title">SpotCheck</span>
+    </a>
+
+    <nav class="nav-links" aria-label="Primary">
+      <a routerLink="/gyms" routerLinkActive="active" class="nav-link">Gyms</a>
+      <a routerLink="/profile" routerLinkActive="active" class="nav-link">Profile &amp; Goals</a>
+    </nav>
+  </div>
+
+  <div class="nav-right">
+    <button
+      mat-icon-button
+      type="button"
+      [matMenuTriggerFor]="themeMenu"
+      [matTooltip]="'Theme: ' + colorSchemeLabel()"
+      [attr.aria-label]="'Theme: ' + colorSchemeLabel()"
+    >
+      <mat-icon fontSet="material-symbols-outlined">{{ colorSchemeIcon() }}</mat-icon>
+    </button>
+
+    <mat-menu #themeMenu="matMenu">
+      <button mat-menu-item type="button" (click)="setColorScheme('light')">
+        <mat-icon fontSet="material-symbols-outlined">light_mode</mat-icon>
+        <span>Light{{ colorScheme() === 'light' ? ' ✓' : '' }}</span>
+      </button>
+      <button mat-menu-item type="button" (click)="setColorScheme('system')">
+        <mat-icon fontSet="material-symbols-outlined">contrast</mat-icon>
+        <span>System{{ colorScheme() === 'system' ? ' ✓' : '' }}</span>
+      </button>
+      <button mat-menu-item type="button" (click)="setColorScheme('dark')">
+        <mat-icon fontSet="material-symbols-outlined">dark_mode</mat-icon>
+        <span>Dark{{ colorScheme() === 'dark' ? ' ✓' : '' }}</span>
+      </button>
+    </mat-menu>
+  </div>
+</mat-toolbar>
+
 <router-outlet />

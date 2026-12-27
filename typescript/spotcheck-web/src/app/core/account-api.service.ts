@@ -1,0 +1,115 @@
+import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { Injectable, inject, signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { LocalAuthTokenService } from './auth-token.service';
+import { AccountProfile, UserPreferences, defaultUserPreferences } from './account.models';
+import { ApiConnectionMode } from './gym-api.service';
+
+const PREVIEW_STORAGE_KEY = 'spotcheck_web_profile_preview';
+
+@Injectable({ providedIn: 'root' })
+export class AccountApiService {
+  private readonly http = inject(HttpClient);
+  private readonly auth = inject(LocalAuthTokenService);
+
+  readonly mode = signal<ApiConnectionMode>('live');
+
+  private headers(): HttpHeaders {
+    return new HttpHeaders({
+      Authorization: `Bearer ${this.auth.getBearerToken()}`,
+    });
+  }
+
+  async getProfile(): Promise<AccountProfile> {
+    try {
+      const raw = await firstValueFrom(
+        this.http.get<AccountProfile>('/api/account/me', { headers: this.headers() }),
+      );
+      this.mode.set('live');
+      return {
+        ...raw,
+        preferences: this.mergeDefaults(raw.preferences),
+      };
+    } catch {
+      this.mode.set('preview');
+      return this.loadPreviewProfile();
+    }
+  }
+
+  async saveProfile(
+    preferredName: string | null,
+    preferences: UserPreferences,
+  ): Promise<AccountProfile> {
+    const cleanedName = preferredName?.trim() || null;
+
+    if (this.mode() === 'live') {
+      try {
+        const updated = await firstValueFrom(
+          this.http.put<AccountProfile>(
+            '/api/account/me',
+            { preferredName: cleanedName, preferences },
+            { headers: this.headers() },
+          ),
+        );
+        return {
+          ...updated,
+          preferences: this.mergeDefaults(updated.preferences),
+        };
+      } catch {
+        this.mode.set('preview');
+      }
+    }
+
+    const current = this.loadPreviewProfile();
+    const saved: AccountProfile = {
+      ...current,
+      preferredName: cleanedName,
+      preferences: structuredClone(preferences),
+    };
+    try {
+      globalThis.localStorage?.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(saved));
+    } catch {
+      // Ignore storage restrictions
+    }
+    return saved;
+  }
+
+  private loadPreviewProfile(): AccountProfile {
+    try {
+      const raw = globalThis.localStorage?.getItem(PREVIEW_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<AccountProfile>;
+        return {
+          accountId: parsed.accountId ?? '00000000-0000-0000-0000-000000000001',
+          oidcIdentity: parsed.oidcIdentity ?? 'athlete@example.com',
+          preferredName: parsed.preferredName ?? null,
+          preferences: this.mergeDefaults(parsed.preferences),
+        };
+      }
+    } catch {
+      // Ignore parse/storage errors
+    }
+
+    return {
+      accountId: '00000000-0000-0000-0000-000000000001',
+      oidcIdentity: 'athlete@example.com',
+      preferredName: null,
+      preferences: defaultUserPreferences(),
+    };
+  }
+
+  private mergeDefaults(partial?: Partial<UserPreferences>): UserPreferences {
+    const base = defaultUserPreferences();
+    if (!partial) return base;
+    return {
+      ...base,
+      ...partial,
+      goals: {
+        ...base.goals,
+        ...(partial.goals ?? {}),
+      },
+      modalities: Array.isArray(partial.modalities) ? partial.modalities : base.modalities,
+      mobilityTags: Array.isArray(partial.mobilityTags) ? partial.mobilityTags : base.mobilityTags,
+    };
+  }
+}

@@ -54,6 +54,7 @@ public sealed record CompletedRepPayload(
 public interface IAccountRepository
 {
     Task<AccountRecord> EnsureAccountAsync(Guid accountId, string oidcSubject, string? displayName, CancellationToken ct = default);
+    Task<AccountRecord?> UpdatePreferencesAsync(Guid accountId, string? displayNameOverride, string preferencesJson, CancellationToken ct = default);
 }
 
 public interface IGymRepository

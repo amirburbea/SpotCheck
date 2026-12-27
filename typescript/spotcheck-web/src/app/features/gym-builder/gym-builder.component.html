@@ -1,8 +1,6 @@
-<mat-toolbar class="top-bar">
-  <div class="brand">
-    <img src="favicon.png" alt="" class="brand-icon" width="24" height="24" />
-    <span class="brand-title">SpotCheck</span>
-    <span class="brand-subtitle">Gym Builder</span>
+<div class="gym-page-header">
+  <div>
+    <h1>Gym Builder</h1>
   </div>
 
   <div class="toolbar-actions">
@@ -14,34 +12,9 @@
       {{ apiMode() === 'live' ? 'Brain live' : 'Local preview' }}
     </span>
 
-    <button
-      mat-icon-button
-      type="button"
-      [matMenuTriggerFor]="themeMenu"
-      [matTooltip]="'Theme: ' + colorSchemeLabel()"
-      [attr.aria-label]="'Theme: ' + colorSchemeLabel()"
-    >
-      <mat-icon fontSet="material-symbols-outlined">{{ colorSchemeIcon() }}</mat-icon>
-    </button>
-
-    <mat-menu #themeMenu="matMenu">
-      <button mat-menu-item type="button" (click)="setColorScheme('light')">
-        <mat-icon fontSet="material-symbols-outlined">light_mode</mat-icon>
-        <span>Light{{ colorScheme() === 'light' ? ' ✓' : '' }}</span>
-      </button>
-      <button mat-menu-item type="button" (click)="setColorScheme('system')">
-        <mat-icon fontSet="material-symbols-outlined">contrast</mat-icon>
-        <span>System{{ colorScheme() === 'system' ? ' ✓' : '' }}</span>
-      </button>
-      <button mat-menu-item type="button" (click)="setColorScheme('dark')">
-        <mat-icon fontSet="material-symbols-outlined">dark_mode</mat-icon>
-        <span>Dark{{ colorScheme() === 'dark' ? ' ✓' : '' }}</span>
-      </button>
-    </mat-menu>
-
     <button mat-stroked-button type="button" (click)="refreshGyms()" [disabled]="loading()">
       <mat-icon fontSet="material-symbols-outlined">refresh</mat-icon>
-      Sync
+      Refresh
     </button>
 
     <button mat-flat-button type="button" (click)="openNewGymModal()">
@@ -49,7 +22,7 @@
       New gym
     </button>
   </div>
-</mat-toolbar>
+</div>
 
 <div class="workspace">
   <!-- Left sidebar: Gyms list -->
@@ -136,17 +109,16 @@
         </div>
       </mat-card>
 
-      <!-- Quick-Add Equipment Bar -->
+      <!-- Quick-Add Equipment Bar (Signal Form) -->
       <mat-card appearance="outlined" class="detail-card">
         <h2 class="section-heading">Add equipment</h2>
-        <form class="add-equipment-form" (ngSubmit)="addEquipment()">
+        <form class="add-equipment-form" (submit)="addEquipment($event)">
           <mat-form-field appearance="outline" class="field-type">
             <mat-label>Equipment type</mat-label>
             <mat-select
-              [ngModel]="eqType()"
-              (ngModelChange)="onEquipmentTypeChange($event)"
-              name="eqType"
-              [matTooltip]="equipmentDisplayName(eqType())"
+              [formField]="addEqForm.equipmentType"
+              (selectionChange)="onAddEquipmentTypeSelected($event.value)"
+              [matTooltip]="equipmentDisplayName(addEqModel().equipmentType)"
             >
               @for (opt of catalog; track opt.slug) {
                 <mat-option [value]="opt.slug" [matTooltip]="opt.displayName" matTooltipPosition="right">
@@ -160,33 +132,21 @@
             <mat-label>Label (optional)</mat-label>
             <input
               matInput
-              name="eqLabel"
-              [ngModel]="eqLabel()"
-              (ngModelChange)="eqLabel.set($event)"
+              [formField]="addEqForm.label"
               placeholder="e.g. Rogue Rack #2"
             />
           </mat-form-field>
 
           <mat-form-field appearance="outline" class="field-qty">
             <mat-label>Qty</mat-label>
-            <input
-              matInput
-              type="number"
-              min="1"
-              max="50"
-              name="eqQuantity"
-              [ngModel]="eqQuantity()"
-              (ngModelChange)="eqQuantity.set($event)"
-            />
+            <input matInput type="number" [formField]="addEqForm.quantity" />
           </mat-form-field>
 
           <mat-form-field appearance="outline" class="field-unit">
             <mat-label>Unit</mat-label>
             <mat-select
-              [ngModel]="eqUnit()"
-              (ngModelChange)="eqUnit.set($event)"
-              name="eqUnit"
-              [matTooltip]="eqUnit() === 'lb' ? 'Pounds (lb)' : 'Kilograms (kg)'"
+              [formField]="addEqForm.unit"
+              [matTooltip]="addEqModel().unit === 'lb' ? 'Pounds (lb)' : 'Kilograms (kg)'"
             >
               <mat-option value="lb" matTooltip="Pounds (lb)" matTooltipPosition="right">lb</mat-option>
               <mat-option value="kg" matTooltip="Kilograms (kg)" matTooltipPosition="right">kg</mat-option>
@@ -197,9 +157,7 @@
             <mat-label>Notes</mat-label>
             <input
               matInput
-              name="eqNotes"
-              [ngModel]="eqNotes()"
-              (ngModelChange)="eqNotes.set($event)"
+              [formField]="addEqForm.notes"
               placeholder="Plate increments, pin range…"
             />
           </mat-form-field>
@@ -231,14 +189,12 @@
         <div class="equipment-list">
           @for (item of filteredEquipment(); track item.equipmentId) {
             @if (editingEquipmentId() === item.equipmentId) {
-              <form class="equipment-edit-row" (ngSubmit)="saveEditEquipment(item)">
+              <form class="equipment-edit-row" (submit)="saveEditEquipment($event, item)">
                 <mat-form-field appearance="outline" class="field-type">
                   <mat-label>Type</mat-label>
                   <mat-select
-                    [ngModel]="editEqType()"
-                    (ngModelChange)="editEqType.set($event)"
-                    name="editType"
-                    [matTooltip]="equipmentDisplayName(editEqType())"
+                    [formField]="editEqForm.equipmentType"
+                    [matTooltip]="equipmentDisplayName(editEqModel().equipmentType)"
                   >
                     @for (opt of catalog; track opt.slug) {
                       <mat-option [value]="opt.slug" [matTooltip]="opt.displayName" matTooltipPosition="right">
@@ -250,36 +206,17 @@
 
                 <mat-form-field appearance="outline" class="field-label">
                   <mat-label>Label</mat-label>
-                  <input
-                    matInput
-                    name="editLabel"
-                    required
-                    [ngModel]="editEqLabel()"
-                    (ngModelChange)="editEqLabel.set($event)"
-                  />
+                  <input matInput [formField]="editEqForm.label" />
                 </mat-form-field>
 
                 <mat-form-field appearance="outline" class="field-qty">
                   <mat-label>Qty</mat-label>
-                  <input
-                    matInput
-                    type="number"
-                    min="1"
-                    max="50"
-                    name="editQty"
-                    [ngModel]="editEqQuantity()"
-                    (ngModelChange)="editEqQuantity.set($event)"
-                  />
+                  <input matInput type="number" [formField]="editEqForm.quantity" />
                 </mat-form-field>
 
                 <mat-form-field appearance="outline" class="field-notes">
                   <mat-label>Notes</mat-label>
-                  <input
-                    matInput
-                    name="editNotes"
-                    [ngModel]="editEqNotes()"
-                    (ngModelChange)="editEqNotes.set($event)"
-                  />
+                  <input matInput [formField]="editEqForm.notes" />
                 </mat-form-field>
 
                 <div class="edit-row-actions">
@@ -353,19 +290,15 @@
   aria-labelledby="new-gym-title"
 >
   <h1 id="new-gym-title">Create new gym</h1>
-  <form class="dialog-form" (ngSubmit)="submitNewGym()">
+  <form class="dialog-form" (submit)="submitNewGym($event)">
     <div class="native-field">
       <label for="gym-name">Gym name</label>
       <input
         id="gym-name"
-        name="gymName"
         type="text"
-        required
-        minlength="2"
         autofocus
         placeholder="e.g. One Rincon Gym"
-        [ngModel]="newGymName()"
-        (ngModelChange)="newGymName.set($event)"
+        [formField]="newGymForm.name"
       />
       <div class="error-msg">Please enter a gym name (at least 2 characters).</div>
     </div>
@@ -373,12 +306,7 @@
     <div class="native-row">
       <div class="native-field">
         <label for="gym-visibility">Visibility</label>
-        <select
-          id="gym-visibility"
-          name="gymVisibility"
-          [ngModel]="newGymVisibility()"
-          (ngModelChange)="newGymVisibility.set($event)"
-        >
+        <select id="gym-visibility" [formField]="newGymForm.visibility">
           <option value="hub">Shared on hub (all household users)</option>
           <option value="private">Private (only me)</option>
         </select>
@@ -388,12 +316,8 @@
         <label for="gym-radius">Geofence radius (m)</label>
         <input
           id="gym-radius"
-          name="gymRadius"
           type="number"
-          min="25"
-          max="1000"
-          [ngModel]="newGymRadius()"
-          (ngModelChange)="newGymRadius.set($event)"
+          [formField]="newGymForm.geofenceRadiusMeters"
         />
       </div>
     </div>
@@ -402,11 +326,9 @@
       <label for="gym-wifi">Wi-Fi SSID (optional, for instant auto-match)</label>
       <input
         id="gym-wifi"
-        name="gymWifi"
         type="text"
         placeholder="e.g. OneRincon-Resident"
-        [ngModel]="newGymWifiSsid()"
-        (ngModelChange)="newGymWifiSsid.set($event)"
+        [formField]="newGymForm.wifiSsid"
       />
     </div>
 
@@ -414,17 +336,15 @@
       <label for="gym-notes">Notes (optional)</label>
       <textarea
         id="gym-notes"
-        name="gymNotes"
         rows="2"
         placeholder="Hours, unit conventions, rack quirks…"
-        [ngModel]="newGymNotes()"
-        (ngModelChange)="newGymNotes.set($event)"
+        [formField]="newGymForm.notes"
       ></textarea>
     </div>
 
     <div class="dialog-actions">
       <button mat-button type="button" (click)="closeNewGymModal()">Cancel</button>
-      <button mat-flat-button type="submit" [disabled]="!newGymName().trim()">Create gym</button>
+      <button mat-flat-button type="submit" [disabled]="!newGymModel().name.trim()">Create gym</button>
     </div>
   </form>
 </dialog>
