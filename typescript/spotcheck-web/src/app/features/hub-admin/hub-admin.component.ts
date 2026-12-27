@@ -60,7 +60,7 @@ import { HubAdminApiService } from '../../core/hub-admin-api.service';
               <mat-label>Expires in</mat-label>
               <mat-select [formField]="inviteForm.expiresInHours">
                 @for (opt of expiryOptions; track opt.hours) {
-                  <mat-option [value]="opt.hours" [matTooltip]="opt.label" matTooltipPosition="right" matTooltipTouchGestures="off">
+                  <mat-option [value]="opt.hours" [matTooltip]="opt.label" matTooltipPosition="right">
                     {{ opt.label }}
                   </mat-option>
                 }
