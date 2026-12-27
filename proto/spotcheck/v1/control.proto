@@ -98,6 +98,11 @@ message VoiceQueryRequest {
   bytes opus_audio = 3;
 }
 
+message EndSessionRequest {
+  int64 correlation_id = 1;
+  int64 client_timestamp_ms = 2;
+}
+
 // --- Server -> Client Responses (MessageType 101-200) ---
 
 message AuthenticateResponse {

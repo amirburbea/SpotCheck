@@ -116,13 +116,9 @@ export class GymApiService {
 
   async createGym(req: CreateGymRequest): Promise<GymRecord> {
     if (this.mode() === 'live') {
-      try {
-        return await firstValueFrom(
-          this.http.post<GymRecord>('/api/gyms', req, { headers: this.headers() }),
-        );
-      } catch {
-        this.mode.set('preview');
-      }
+      return await firstValueFrom(
+        this.http.post<GymRecord>('/api/gyms', req, { headers: this.headers() }),
+      );
     }
 
     const created: GymRecord = {
@@ -142,18 +138,14 @@ export class GymApiService {
 
   async pinLocation(gymId: string, latitude: number, longitude: number, geofenceRadiusMeters?: number): Promise<void> {
     if (this.mode() === 'live') {
-      try {
-        await firstValueFrom(
-          this.http.patch<void>(
-            `/api/gyms/${gymId}/location`,
-            { latitude, longitude, geofenceRadiusMeters },
-            { headers: this.headers() },
-          ),
-        );
-        return;
-      } catch {
-        this.mode.set('preview');
-      }
+      await firstValueFrom(
+        this.http.patch<void>(
+          `/api/gyms/${gymId}/location`,
+          { latitude, longitude, geofenceRadiusMeters },
+          { headers: this.headers() },
+        ),
+      );
+      return;
     }
 
     const target = this.previewGyms.find((g) => g.gymId === gymId);
@@ -168,14 +160,10 @@ export class GymApiService {
 
   async archiveGym(gymId: string): Promise<void> {
     if (this.mode() === 'live') {
-      try {
-        await firstValueFrom(
-          this.http.delete<void>(`/api/gyms/${gymId}`, { headers: this.headers() }),
-        );
-        return;
-      } catch {
-        this.mode.set('preview');
-      }
+      await firstValueFrom(
+        this.http.delete<void>(`/api/gyms/${gymId}`, { headers: this.headers() }),
+      );
+      return;
     }
 
     const idx = this.previewGyms.findIndex((g) => g.gymId === gymId);
@@ -202,15 +190,11 @@ export class GymApiService {
 
   async addEquipment(gymId: string, req: AddEquipmentRequest): Promise<GymEquipmentRecord> {
     if (this.mode() === 'live') {
-      try {
-        return await firstValueFrom(
-          this.http.post<GymEquipmentRecord>(`/api/gyms/${gymId}/equipment`, req, {
-            headers: this.headers(),
-          }),
-        );
-      } catch {
-        this.mode.set('preview');
-      }
+      return await firstValueFrom(
+        this.http.post<GymEquipmentRecord>(`/api/gyms/${gymId}/equipment`, req, {
+          headers: this.headers(),
+        }),
+      );
     }
 
     const created: GymEquipmentRecord = {
@@ -235,18 +219,14 @@ export class GymApiService {
     notes?: string | null,
   ): Promise<void> {
     if (this.mode() === 'live') {
-      try {
-        await firstValueFrom(
-          this.http.patch<void>(
-            `/api/gyms/${gymId}/equipment/${equipmentId}/status`,
-            { status, notes },
-            { headers: this.headers() },
-          ),
-        );
-        return;
-      } catch {
-        this.mode.set('preview');
-      }
+      await firstValueFrom(
+        this.http.patch<void>(
+          `/api/gyms/${gymId}/equipment/${equipmentId}/status`,
+          { status, notes },
+          { headers: this.headers() },
+        ),
+      );
+      return;
     }
 
     const item = (this.previewEquipment.get(gymId) ?? []).find((e) => e.equipmentId === equipmentId);
@@ -264,17 +244,13 @@ export class GymApiService {
     req: AddEquipmentRequest,
   ): Promise<GymEquipmentRecord> {
     if (this.mode() === 'live') {
-      try {
-        return await firstValueFrom(
-          this.http.put<GymEquipmentRecord>(
-            `/api/gyms/${gymId}/equipment/${equipmentId}`,
-            req,
-            { headers: this.headers() },
-          ),
-        );
-      } catch {
-        this.mode.set('preview');
-      }
+      return await firstValueFrom(
+        this.http.put<GymEquipmentRecord>(
+          `/api/gyms/${gymId}/equipment/${equipmentId}`,
+          req,
+          { headers: this.headers() },
+        ),
+      );
     }
 
     const list = this.previewEquipment.get(gymId) ?? [];
@@ -291,16 +267,12 @@ export class GymApiService {
 
   async deleteEquipment(gymId: string, equipmentId: string): Promise<void> {
     if (this.mode() === 'live') {
-      try {
-        await firstValueFrom(
-          this.http.delete<void>(`/api/gyms/${gymId}/equipment/${equipmentId}`, {
-            headers: this.headers(),
-          }),
-        );
-        return;
-      } catch {
-        this.mode.set('preview');
-      }
+      await firstValueFrom(
+        this.http.delete<void>(`/api/gyms/${gymId}/equipment/${equipmentId}`, {
+          headers: this.headers(),
+        }),
+      );
+      return;
     }
 
     const list = this.previewEquipment.get(gymId) ?? [];

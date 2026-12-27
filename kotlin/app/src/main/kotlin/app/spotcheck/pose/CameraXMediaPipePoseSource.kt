@@ -262,7 +262,7 @@ class CameraXMediaPipePoseSource(
         val frame = PoseFrame(
             cameraSlot = cameraSlot,
             frameSeq = frameSeq.incrementAndGet().toUInt(),
-            tsDeltaMs = (result.timestampMs() - sessionStartMonoMs).toInt().coerceAtLeast(0),
+            tsDeltaMs = (result.timestampMs() and 0x7FFFFFFFL).toInt(),
             flags = flags,
             targetScore = 0.92f,
             aspectRatio = lastAspectRatio,

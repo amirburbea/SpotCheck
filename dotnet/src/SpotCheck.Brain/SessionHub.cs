@@ -13,7 +13,6 @@ namespace SpotCheck.Brain;
 public sealed class SessionHub(
     ExerciseCatalog catalog,
     ICoachLlmClient llm,
-    IAccountRepository? accounts = null,
     IWorkoutRepository? workouts = null,
     ILogger<SessionHub>? logger = null)
 {
@@ -22,7 +21,7 @@ public sealed class SessionHub(
     public int ActiveUserCount => this._sessions.Count;
 
     public ManagedUserSession GetOrCreate(Guid accountId) =>
-        this._sessions.GetOrAdd(accountId, id => new ManagedUserSession(id, catalog, llm, accounts, workouts, logger));
+        this._sessions.GetOrAdd(accountId, id => new ManagedUserSession(id, catalog, llm, workouts, logger));
 
     public void Remove(Guid accountId) => this._sessions.TryRemove(accountId, out _);
 }
@@ -31,7 +30,6 @@ public sealed class ManagedUserSession(
     Guid accountId,
     ExerciseCatalog catalog,
     ICoachLlmClient llm,
-    IAccountRepository? accounts = null,
     IWorkoutRepository? workouts = null,
     ILogger? logger = null)
 {
@@ -100,11 +98,10 @@ public sealed class ManagedUserSession(
             gymId = this.Context.GymId;
         }
 
-        if (shouldOpenDbSession && accounts is not null && workouts is not null)
+        if (shouldOpenDbSession && workouts is not null)
         {
             try
             {
-                await accounts.EnsureAccountAsync(accountId, $"dev:{accountId:D}", null, ct);
                 await workouts.OpenSessionAsync(accountId, this.Context.StartedAt, gymId, ct);
                 lock (this._gate)
                 {
@@ -257,9 +254,8 @@ public sealed class ManagedUserSession(
         {
             try
             {
-                if (!this._dbSessionOpened && accounts is not null)
+                if (!this._dbSessionOpened)
                 {
-                    await accounts.EnsureAccountAsync(accountId, $"dev:{accountId:D}", null, ct);
                     await workouts.OpenSessionAsync(accountId, this.Context.StartedAt, this.Context.GymId, ct);
                     lock (this._gate)
                     {
@@ -302,6 +298,53 @@ public sealed class ManagedUserSession(
         }
 
         return (new AckResponse { CorrelationId = req.CorrelationId }, controls, debriefCue);
+    }
+
+    public async Task<(AckResponse Response, IReadOnlyList<SensorControl> SensorControls)>
+        EndSessionAsync(EndSessionRequest req, CancellationToken ct = default)
+    {
+        bool shouldCloseDb;
+        DateTimeOffset endedAt;
+        IReadOnlyList<SensorControl> controls;
+
+        lock (this._gate)
+        {
+            endedAt = req.HasClientTimestampMs && req.ClientTimestampMs > 0
+                ? DateTimeOffset.FromUnixTimeMilliseconds(req.ClientTimestampMs)
+                : DateTimeOffset.UtcNow;
+            if (endedAt <= this.Context.StartedAt)
+            {
+                endedAt = this.Context.StartedAt.AddSeconds(1);
+            }
+
+            shouldCloseDb = this._dbSessionOpened;
+            this._dbSessionOpened = false;
+            this._activeExercise = null;
+            this._repStateMachine = null;
+            this._activeSetStartedAt = null;
+            this._completedRepsInCurrentSet.Clear();
+            this.Context.ActiveExerciseId = null;
+            controls = this.BuildSensorControls(SensorMode.Idle, targetFps: 1);
+        }
+
+        if (shouldCloseDb && workouts is not null)
+        {
+            try
+            {
+                string summaryJson = JsonSerializer.Serialize(new
+                {
+                    closedExplicitly = true,
+                    endedAtUtc = endedAt,
+                });
+                await workouts.CompleteSessionAsync(accountId, this.Context.StartedAt, endedAt, summaryJson, ct);
+            }
+            catch (Exception ex)
+            {
+                logger?.LogWarning(ex, "Failed to complete workout_session for {AccountId}.", accountId);
+            }
+        }
+
+        return (new AckResponse { CorrelationId = req.CorrelationId }, controls);
     }
 
     public async Task<CoachCue?> HandleVoiceQueryAsync(VoiceQueryRequest req, CancellationToken ct = default)
@@ -422,12 +465,12 @@ public sealed class ManagedUserSession(
                     FormFlagsJson: JsonSerializer.Serialize(rep.FormFlags)));
             }
 
-            if (step.Cues.Count == 0)
+            if (step.Cues.Count == 0 && step.CompletedRep is null)
             {
                 return [];
             }
 
-            List<CoachCue> outbound = [with(step.Cues.Count)];
+            List<CoachCue> outbound = [with(Math.Max(1, step.Cues.Count))];
             foreach (TriggeredCue cue in step.Cues)
             {
                 CoachCue proto = new()
@@ -437,7 +480,7 @@ public sealed class ManagedUserSession(
                     Text = cue.CueText,
                     Severity = MapSeverity(cue.Severity),
                     AudioFocus = MapAudioFocus(cue.AudioFocus),
-                    RepCount = cue.RepCount,
+                    RepCount = step.CompletedRepCount,
                     HasAudioStream = false,
                     FrameTsDeltaMs = frame.TsDeltaMs,
                 };
@@ -451,6 +494,22 @@ public sealed class ManagedUserSession(
                 }
 
                 outbound.Add(proto);
+            }
+
+            // Emit a silent rep-count update on clean reps so the phone's live counter always increments.
+            if (step.CompletedRep is not null && outbound.Count == 0)
+            {
+                outbound.Add(new CoachCue
+                {
+                    CueId = ++this._nextCueId,
+                    RuleId = "rep_completed",
+                    Text = string.Empty,
+                    Severity = CueSeverity.Info,
+                    AudioFocus = AudioFocusMode.None,
+                    RepCount = step.CompletedRepCount,
+                    HasAudioStream = false,
+                    FrameTsDeltaMs = frame.TsDeltaMs,
+                });
             }
 
             return outbound;

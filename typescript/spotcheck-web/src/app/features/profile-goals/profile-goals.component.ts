@@ -185,6 +185,10 @@ export class ProfileGoalsComponent implements OnInit {
       this.profileModel.set(this.toFormModel(saved.preferredName ?? '', saved.preferences));
       const display = saved.preferredName || saved.oidcIdentity;
       this.snackBar.open(`Saved profile for ${display}`, 'Dismiss', { duration: 2500 });
+    } catch {
+      this.snackBar.open('Could not save profile. Check connection or sign in again.', 'Dismiss', {
+        duration: 4000,
+      });
     } finally {
       this.saving.set(false);
     }

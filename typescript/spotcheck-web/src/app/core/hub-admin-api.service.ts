@@ -48,17 +48,13 @@ export class HubAdminApiService {
 
   async createInvite(expiresInHours: number): Promise<HubInvite> {
     if (this.mode() === 'live') {
-      try {
-        return await firstValueFrom(
-          this.http.post<HubInvite>(
-            '/api/hub/invites',
-            { expiresInHours },
-            { headers: this.headers() },
-          ),
-        );
-      } catch {
-        this.mode.set('preview');
-      }
+      return await firstValueFrom(
+        this.http.post<HubInvite>(
+          '/api/hub/invites',
+          { expiresInHours },
+          { headers: this.headers() },
+        ),
+      );
     }
 
     const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -103,17 +99,13 @@ export class HubAdminApiService {
 
   async updateMemberRole(accountId: string, role: Exclude<AccountRole, 'owner'>): Promise<HubMember> {
     if (this.mode() === 'live') {
-      try {
-        return await firstValueFrom(
-          this.http.patch<HubMember>(
-            `/api/hub/members/${accountId}/role`,
-            { role },
-            { headers: this.headers() },
-          ),
-        );
-      } catch {
-        this.mode.set('preview');
-      }
+      return await firstValueFrom(
+        this.http.patch<HubMember>(
+          `/api/hub/members/${accountId}/role`,
+          { role },
+          { headers: this.headers() },
+        ),
+      );
     }
 
     const target = this.previewMembers.find((m) => m.accountId === accountId);

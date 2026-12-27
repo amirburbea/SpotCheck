@@ -64,9 +64,11 @@ import app.spotcheck.display.RearDisplayController
 import app.spotcheck.net.AccountBootstrapResult
 import app.spotcheck.net.BrainClient
 import app.spotcheck.net.BrainHubClient
+import app.spotcheck.net.CameraRegistration
 import app.spotcheck.net.ConnectionState
 import app.spotcheck.net.HubAccountProfile
 import app.spotcheck.net.OkHttpBrainClient
+import app.spotcheck.protocol.v1.CameraAngleHint
 import app.spotcheck.pose.CameraXMediaPipePoseSource
 import app.spotcheck.pose.PoseSource
 import app.spotcheck.pose.SyntheticSquatPoseSource
@@ -198,9 +200,11 @@ class MainActivity : FragmentActivity() {
         lifecycleScope.launch {
             brainClient.coachCues.collect { cue ->
                 repCount = cue.repCount
-                lastCueText = cue.text
-                highlightJoints = cue.highlightJointIndicesList.toSet()
-                audioCues.speakCue(cue.text, cue.audioFocus)
+                if (cue.text.isNotBlank()) {
+                    lastCueText = cue.text
+                    highlightJoints = cue.highlightJointIndicesList.toSet()
+                    audioCues.speakCue(cue.text, cue.audioFocus)
+                }
             }
         }
 
@@ -705,6 +709,7 @@ class MainActivity : FragmentActivity() {
                                     onOpenMenu = { uiScope.launch { drawerState.open() } },
                                     onEndWorkout = {
                                         isSetActive = false
+                                        brainClient.endSession()
                                         brainClient.disconnect()
                                         spotterStep = SpotterStep.LOBBY
                                     },
@@ -740,6 +745,25 @@ class MainActivity : FragmentActivity() {
                                     onBackToSetup = { spotterStep = SpotterStep.UP_NEXT },
                                     onToggleRearDisplay = { rearDisplay.toggleRearDisplay() },
                                     onReadyForSet = {
+                                        val cams = buildList {
+                                            add(
+                                                CameraRegistration(
+                                                    cameraSlot = 0,
+                                                    deviceId = Build.MODEL,
+                                                    angleHint = CameraAngleHint.CAMERA_ANGLE_HINT_FRONT,
+                                                ),
+                                            )
+                                            for (peer in peers) {
+                                                add(
+                                                    CameraRegistration(
+                                                        cameraSlot = peer.cameraSlot,
+                                                        deviceId = peer.label,
+                                                        angleHint = CameraAngleHint.CAMERA_ANGLE_HINT_LEFT,
+                                                    ),
+                                                )
+                                            }
+                                        }
+                                        brainClient.registerCameras(cams, selectedDurationMin)
                                         repCount = 0
                                         setElapsedSec = 0
                                         lastCueText = null

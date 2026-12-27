@@ -60,23 +60,19 @@ export class AccountApiService {
     const cleanedName = preferredName?.trim() || null;
 
     if (this.mode() === 'live') {
-      try {
-        const updated = await firstValueFrom(
-          this.http.put<AccountProfile>(
-            '/api/account/me',
-            { preferredName: cleanedName, preferences },
-            { headers: this.headers() },
-          ),
-        );
-        const profile: AccountProfile = {
-          ...updated,
-          preferences: this.mergeDefaults(updated.preferences),
-        };
-        this.currentProfile.set(profile);
-        return profile;
-      } catch {
-        this.mode.set('preview');
-      }
+      const updated = await firstValueFrom(
+        this.http.put<AccountProfile>(
+          '/api/account/me',
+          { preferredName: cleanedName, preferences },
+          { headers: this.headers() },
+        ),
+      );
+      const profile: AccountProfile = {
+        ...updated,
+        preferences: this.mergeDefaults(updated.preferences),
+      };
+      this.currentProfile.set(profile);
+      return profile;
     }
 
     const current = this.loadPreviewProfile();

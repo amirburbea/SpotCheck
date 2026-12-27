@@ -1,17 +1,23 @@
 package app.spotcheck.net
 
+import android.os.SystemClock
 import app.spotcheck.auth.AuthTokenProvider
 import app.spotcheck.protocol.FrameCodec
 import app.spotcheck.protocol.MessageType
 import app.spotcheck.protocol.PoseFrame
 import app.spotcheck.protocol.v1.CameraAngleHint
+import app.spotcheck.protocol.v1.ClockSyncPong
 import app.spotcheck.protocol.v1.CoachCue
+import app.spotcheck.protocol.v1.RegisterSessionResponse
 import app.spotcheck.protocol.v1.SensorControl
 import app.spotcheck.protocol.v1.cameraInfo
+import app.spotcheck.protocol.v1.clockSyncPing
+import app.spotcheck.protocol.v1.endSessionRequest
 import app.spotcheck.protocol.v1.endSetRequest
 import app.spotcheck.protocol.v1.registerSessionRequest
 import app.spotcheck.protocol.v1.startSetRequest
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -29,16 +35,24 @@ import java.util.concurrent.atomic.AtomicLong
 
 enum class ConnectionState { DISCONNECTED, CONNECTING, CONNECTED, RECONNECTING }
 
+data class CameraRegistration(
+    val cameraSlot: Int,
+    val deviceId: String,
+    val angleHint: CameraAngleHint,
+)
+
 interface BrainClient {
     val connectionState: StateFlow<ConnectionState>
     val coachCues: SharedFlow<CoachCue>
     val sensorControls: SharedFlow<SensorControl>
 
     fun connect(wsUrl: String, deviceId: String, targetDurationMin: Int? = 60)
+    fun registerCameras(cameras: List<CameraRegistration>, targetDurationMin: Int? = null)
     fun disconnect()
     fun sendPoseFrame(frame: PoseFrame)
     fun startSet(exerciseId: String, weightKg: Double, targetReps: Int)
     fun endSet(rpe: Double? = null)
+    fun endSession()
 }
 
 class OkHttpBrainClient(
@@ -64,8 +78,16 @@ class OkHttpBrainClient(
     private val reusablePoseBuffer = ByteArray(PoseFrame.FRAME_SIZE_WITH_WORLD)
     @Volatile private var webSocket: WebSocket? = null
 
+    // Shared Brain session time-zero clock state:
+    // Both Primary and Companion frames arrive with tsDeltaMs in Primary's elapsedRealtime().
+    // We map Primary's elapsedRealtime() -> Brain's wall clock -> (brainCaptureMs - sessionStartEpochMs).
+    @Volatile private var sessionStartEpochMs: Long = 0L
+    @Volatile private var brainWallOffsetMs: Long = 0L
+    @Volatile private var bestBrainRttMs: Long = Long.MAX_VALUE
+
     override fun connect(wsUrl: String, deviceId: String, targetDurationMin: Int?) {
         _connectionState.value = ConnectionState.CONNECTING
+        bestBrainRttMs = Long.MAX_VALUE
         scope.launch {
             val token = tokenProvider.getAccessToken()
             val req = Request.Builder()
@@ -84,10 +106,11 @@ class OkHttpBrainClient(
                         cameras += cameraInfo {
                             cameraSlot = 0
                             this.deviceId = deviceId
-                            angleHint = CameraAngleHint.CAMERA_ANGLE_HINT_AUTO
+                            angleHint = CameraAngleHint.CAMERA_ANGLE_HINT_FRONT
                         }
                     }
                     webSocket.send(FrameCodec.encodeControl(MessageType.REGISTER_SESSION_REQUEST, reg).toByteString())
+                    scope.launch { runBrainClockSyncBurst(webSocket) }
                 }
 
                 override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
@@ -95,6 +118,25 @@ class OkHttpBrainClient(
                     if (raw.isEmpty()) return
                     val body = raw.copyOfRange(1, raw.size)
                     when (runCatching { FrameCodec.messageTypeOf(raw) }.getOrNull()) {
+                        MessageType.REGISTER_SESSION_RESPONSE -> {
+                            runCatching { RegisterSessionResponse.parseFrom(body) }.getOrNull()?.let { resp ->
+                                if (resp.sessionStartEpochMs > 0L) {
+                                    sessionStartEpochMs = resp.sessionStartEpochMs
+                                }
+                            }
+                        }
+                        MessageType.CLOCK_SYNC_PONG -> {
+                            val recvWallMs = System.currentTimeMillis()
+                            runCatching { ClockSyncPong.parseFrom(body) }.getOrNull()?.let { pong ->
+                                val rtt = (recvWallMs - pong.clientSentMs).coerceAtLeast(0L)
+                                if (rtt < bestBrainRttMs) {
+                                    bestBrainRttMs = rtt
+                                    val serverMid = (pong.serverReceivedMs + pong.serverSentMs) / 2L
+                                    val clientMid = (pong.clientSentMs + recvWallMs) / 2L
+                                    brainWallOffsetMs = serverMid - clientMid
+                                }
+                            }
+                        }
                         MessageType.COACH_CUE -> {
                             runCatching { CoachCue.parseFrom(body) }.getOrNull()?.let { _coachCues.tryEmit(it) }
                         }
@@ -116,6 +158,24 @@ class OkHttpBrainClient(
         }
     }
 
+    override fun registerCameras(cameras: List<CameraRegistration>, targetDurationMin: Int?) {
+        val ws = webSocket ?: return
+        val reg = registerSessionRequest {
+            correlationId = corrSeq.getAndIncrement()
+            if (targetDurationMin != null) {
+                this.targetDurationMin = targetDurationMin
+            }
+            for (cam in cameras) {
+                this.cameras += cameraInfo {
+                    cameraSlot = cam.cameraSlot
+                    deviceId = cam.deviceId
+                    angleHint = cam.angleHint
+                }
+            }
+        }
+        ws.send(FrameCodec.encodeControl(MessageType.REGISTER_SESSION_REQUEST, reg).toByteString())
+    }
+
     override fun disconnect() {
         webSocket?.close(1000, "user_disconnect")
         webSocket = null
@@ -124,8 +184,9 @@ class OkHttpBrainClient(
 
     override fun sendPoseFrame(frame: PoseFrame) {
         val ws = webSocket ?: return
+        val syncedFrame = toBrainSessionTime(frame)
         synchronized(reusablePoseBuffer) {
-            val written = PoseFrame.encodeFrame(frame, reusablePoseBuffer)
+            val written = PoseFrame.encodeFrame(syncedFrame, reusablePoseBuffer)
             ws.send(reusablePoseBuffer.toByteString(0, written))
         }
     }
@@ -136,7 +197,7 @@ class OkHttpBrainClient(
             this.exerciseId = exerciseId
             this.weightKg = weightKg
             this.targetReps = targetReps
-            clientTimestampMs = System.currentTimeMillis()
+            clientTimestampMs = estimatedBrainNowMs()
         }
         webSocket?.send(FrameCodec.encodeControl(MessageType.START_SET_REQUEST, req).toByteString())
     }
@@ -145,8 +206,43 @@ class OkHttpBrainClient(
         val req = endSetRequest {
             correlationId = corrSeq.getAndIncrement()
             if (rpe != null) this.rpe = rpe
-            clientTimestampMs = System.currentTimeMillis()
+            clientTimestampMs = estimatedBrainNowMs()
         }
         webSocket?.send(FrameCodec.encodeControl(MessageType.END_SET_REQUEST, req).toByteString())
+    }
+
+    override fun endSession() {
+        val req = endSessionRequest {
+            correlationId = corrSeq.getAndIncrement()
+            clientTimestampMs = estimatedBrainNowMs()
+        }
+        webSocket?.send(FrameCodec.encodeControl(MessageType.END_SESSION_REQUEST, req).toByteString())
+        sessionStartEpochMs = 0L
+    }
+
+    private fun estimatedBrainNowMs(): Long = System.currentTimeMillis() + brainWallOffsetMs
+
+    private fun toBrainSessionTime(frame: PoseFrame): PoseFrame {
+        val startEpoch = sessionStartEpochMs
+        if (startEpoch <= 0L) {
+            return frame
+        }
+        val nowMono = SystemClock.elapsedRealtime() and 0x7FFFFFFFL
+        val primaryMono = frame.tsDeltaMs.toLong()
+        val ageMs = (nowMono - primaryMono).coerceIn(0L, 10_000L)
+        val brainCaptureMs = estimatedBrainNowMs() - ageMs
+        val deltaMs = (brainCaptureMs - startEpoch).coerceAtLeast(0L).toInt()
+        return frame.copy(tsDeltaMs = deltaMs)
+    }
+
+    private suspend fun runBrainClockSyncBurst(ws: WebSocket) {
+        repeat(3) {
+            val ping = clockSyncPing {
+                correlationId = corrSeq.getAndIncrement()
+                clientSentMs = System.currentTimeMillis()
+            }
+            ws.send(FrameCodec.encodeControl(MessageType.CLOCK_SYNC_PING, ping).toByteString())
+            delay(150)
+        }
     }
 }

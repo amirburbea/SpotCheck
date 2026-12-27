@@ -3,7 +3,7 @@
   "displayName": "Back Squat",
   "trackingMode": "reps",
   "movementPattern": "squat",
-  "requiredEquipment": ["barbell_rack", "barbell"],
+  "requiredEquipment": ["squat_rack", "barbell"],
   "substituteGroup": "quad_dominant_compound",
   "requiredJoints": [
     "left_shoulder",
@@ -40,7 +40,7 @@
     "driver": "kneeAngle",
     "direction": "descending_then_ascending",
     "topThreshold": 160,
-    "bottomThreshold": 100,
+    "bottomThreshold": 120,
     "debounceFrames": 3,
     "minRepDurationMs": 800
   },

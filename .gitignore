@@ -31,7 +31,8 @@ local.properties
 *.pem
 *.key
 
-# Model weights & audio cache
+# Model weights, recordings & audio cache
+recordings/
 models/
 *.gguf
 *.bin

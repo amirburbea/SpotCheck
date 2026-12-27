@@ -278,7 +278,7 @@ class BleHubCentral(
         val g = peer.gatt ?: return
         val ch = peer.clockChar ?: return
         for (seq in 1..5) {
-            val ping = BleClockPing(seq, SystemClock.elapsedRealtime() - sessionStartMonoMs).encode()
+            val ping = BleClockPing(seq, SystemClock.elapsedRealtime()).encode()
             runCatching {
                 g.writeCharacteristic(ch, ping, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
             }
@@ -299,7 +299,7 @@ class BleHubCentral(
 
             val g = peer.gatt ?: return
             val ch = peer.clockChar ?: continue
-            val ping = BleClockPing(seq++, SystemClock.elapsedRealtime() - sessionStartMonoMs).encode()
+            val ping = BleClockPing(seq++, SystemClock.elapsedRealtime()).encode()
             runCatching {
                 g.writeCharacteristic(ch, ping, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
             }

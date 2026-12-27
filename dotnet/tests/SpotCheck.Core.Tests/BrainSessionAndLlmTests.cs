@@ -123,9 +123,11 @@ public sealed class BrainSessionAndLlmTests
         PostgresAccountRepository accounts = new(ds);
         PostgresWorkoutRepository workouts = new(ds);
         ExerciseCatalog catalog = ExerciseCatalog.LoadFromDirectory(FindExercisesDir());
-        SessionHub hub = new(catalog, new FakeCoachLlm(), accounts, workouts);
+        SessionHub hub = new(catalog, new FakeCoachLlm(), workouts);
 
         Guid accountId = Guid.NewGuid();
+        // Pre-enroll the account with a real OIDC subject (matching production authZ flow)
+        await accounts.EnsureAccountAsync(accountId, $"oidc:{accountId:N}", "Real Lifter");
         ManagedUserSession session = hub.GetOrCreate(accountId);
 
         RegisterSessionRequest regReq = new() { CorrelationId = 1 };
@@ -151,12 +153,14 @@ public sealed class BrainSessionAndLlmTests
 
         // Stream a clean deep squat rep starting at t = 2500ms after session start
         int t = 2500;
-        foreach (float angle in new[] { 170f, 150f, 145f, 140f, 120f, 90f, 88f, 85f, 105f, 110f, 120f, 165f, 168f, 170f })
+        List<CoachCue> allCues = [];
+        foreach (float angle in new[] { 170f, 150f, 145f, 140f, 115f, 90f, 88f, 85f, 125f, 135f, 150f, 165f, 168f, 170f })
         {
-            session.IngestPoseFrame(BuildSquatPoseFrame(t, angle));
+            allCues.AddRange(session.IngestPoseFrame(BuildSquatPoseFrame(t, angle)));
             t += 150;
         }
         Assert.Equal(1, session.Context.CompletedRepsInSet);
+        Assert.Contains(allCues, c => c.RuleId == "rep_completed" && c.RepCount == 1 && c.AudioFocus == AudioFocusMode.None);
 
         long endMs = session.Context.StartedAt.AddSeconds(10).ToUnixTimeMilliseconds();
         (AckResponse ack, IReadOnlyList<SensorControl> endCtrls, CoachCue? debrief) = await session.EndSetAsync(new EndSetRequest
@@ -173,11 +177,103 @@ public sealed class BrainSessionAndLlmTests
         Assert.Equal(AudioFocusMode.Pause, debrief!.AudioFocus);
         Assert.Contains("1 reps", debrief.Text);
 
+        (AckResponse endSessionAck, _) = await session.EndSessionAsync(new EndSessionRequest
+        {
+            CorrelationId = 4,
+            ClientTimestampMs = session.Context.StartedAt.AddSeconds(15).ToUnixTimeMilliseconds(),
+        });
+        Assert.Equal(4, endSessionAck.CorrelationId);
+
         // Verify the set and rep landed in PostgreSQL 18
         await using NpgsqlConnection conn = await ds.OpenConnectionAsync();
         await using NpgsqlCommand checkCmd = new("SELECT count(*) FROM exercise_rep WHERE account_id = $1;", conn);
         checkCmd.Parameters.AddWithValue(accountId);
         long repRows = (long)(await checkCmd.ExecuteScalarAsync())!;
         Assert.Equal(1L, repRows);
+    }
+
+    [Fact]
+    public async Task ManagedUserSession_CleanRepEmitsSilentCount_AndShallow110SquatCountsAndFlags()
+    {
+        ExerciseCatalog catalog = ExerciseCatalog.LoadFromDirectory(FindExercisesDir());
+        SessionHub hub = new(catalog, new DisabledCoachClient());
+        ManagedUserSession session = hub.GetOrCreate(Guid.NewGuid());
+
+        RegisterSessionRequest reg = new() { CorrelationId = 1 };
+        reg.Cameras.Add(new CameraInfo { CameraSlot = 0, DeviceId = "pixel10", AngleHint = CameraAngleHint.Left });
+        await session.RegisterSessionAsync(reg);
+
+        session.StartSet(new StartSetRequest
+        {
+            CorrelationId = 2,
+            ExerciseId = "back_squat",
+            WeightKg = 60,
+            TargetReps = 5,
+        });
+
+        // Rep 1: clean deep squat (bottoms at 85 deg)
+        int t = 1000;
+        List<CoachCue> rep1Cues = [];
+        foreach (float angle in new[] { 170f, 150f, 145f, 140f, 115f, 95f, 88f, 85f, 125f, 130f, 140f, 165f, 168f, 170f })
+        {
+            rep1Cues.AddRange(session.IngestPoseFrame(BuildSquatPoseFrame(t, angle)));
+            t += 150;
+        }
+        Assert.Equal(1, session.Context.CompletedRepsInSet);
+        Assert.Contains(rep1Cues, c => c.RuleId == "rep_completed" && c.RepCount == 1 && string.IsNullOrEmpty(c.Text) && c.AudioFocus == AudioFocusMode.None);
+
+        // Rep 2: shallow squat (bottoms at 110 deg — should count AND fire shallow_depth)
+        List<CoachCue> rep2Cues = [];
+        foreach (float angle in new[] { 170f, 150f, 145f, 140f, 118f, 112f, 110f, 125f, 130f, 140f, 165f, 168f, 170f })
+        {
+            rep2Cues.AddRange(session.IngestPoseFrame(BuildSquatPoseFrame(t, angle)));
+            t += 150;
+        }
+        Assert.Equal(2, session.Context.CompletedRepsInSet);
+        Assert.Contains(rep2Cues, c => c.RuleId == "shallow_depth" && c.Text == "A little deeper");
+    }
+
+    [Fact]
+    public void JsonlSkeletonRecorder_RecordsRawFramesAndControlMarkers()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"spotcheck-rec-{Guid.NewGuid():N}");
+        try
+        {
+            Guid accountId = Guid.NewGuid();
+            Guid sessionId = Guid.NewGuid();
+            RecordingOptions opts = new() { Enabled = true, OutputDirectory = tempDir };
+            using (JsonlSkeletonRecorder recorder = new(opts))
+            {
+                RegisterSessionRequest reg = new() { CorrelationId = 1 };
+                reg.Cameras.Add(new CameraInfo { CameraSlot = 0, DeviceId = "pixel10", AngleHint = CameraAngleHint.Front });
+                recorder.RecordSessionRegistered(accountId, sessionId, 1700000000000L, reg);
+                recorder.RecordSetStarted(sessionId, new StartSetRequest { CorrelationId = 2, ExerciseId = "back_squat", WeightKg = 60, TargetReps = 5 });
+
+                PoseFrame frame = BuildSquatPoseFrame(2500, 90f);
+                byte[] fullWire = new byte[PoseFrame.FrameSizeWithWorld];
+                int written = PoseFrame.EncodeFrame(frame, fullWire);
+                recorder.RecordRawPoseFrame(sessionId, fullWire.AsSpan(1, written - 1), frame);
+
+                recorder.RecordSetEnded(sessionId, new EndSetRequest { CorrelationId = 3 }, completedReps: 1);
+                recorder.RecordSessionEnded(sessionId);
+            }
+
+            string[] files = Directory.GetFiles(tempDir, $"{sessionId:D}.jsonl", SearchOption.AllDirectories);
+            Assert.Single(files);
+            string[] lines = File.ReadAllLines(files[0]);
+            Assert.Equal(5, lines.Length);
+            Assert.Contains("session_registered", lines[0]);
+            Assert.Contains("set_started", lines[1]);
+            Assert.Contains("pose_frame", lines[2]);
+            Assert.Contains("set_ended", lines[3]);
+            Assert.Contains("session_ended", lines[4]);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
     }
 }

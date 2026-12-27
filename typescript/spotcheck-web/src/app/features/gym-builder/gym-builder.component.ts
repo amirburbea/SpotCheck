@@ -214,16 +214,22 @@ export class GymBuilderComponent implements OnInit {
     const unitNote = `unit:${m.unit}`;
     const combinedNotes = rawNotes ? `${rawNotes} (${unitNote})` : unitNote;
 
-    const created = await this.api.addEquipment(gym.gymId, {
-      equipmentType: m.equipmentType,
-      label,
-      quantity: Math.max(1, Number(m.quantity) || 1),
-      notes: combinedNotes,
-    });
+    try {
+      const created = await this.api.addEquipment(gym.gymId, {
+        equipmentType: m.equipmentType,
+        label,
+        quantity: Math.max(1, Number(m.quantity) || 1),
+        notes: combinedNotes,
+      });
 
-    this.equipment.update((list) => [...list, created]);
-    this.addEqModel.update((cur) => ({ ...cur, label: '', quantity: 1, notes: '' }));
-    this.snackBar.open(`Added "${created.label}" to ${gym.name}`, 'Dismiss', { duration: 2500 });
+      this.equipment.update((list) => [...list, created]);
+      this.addEqModel.update((cur) => ({ ...cur, label: '', quantity: 1, notes: '' }));
+      this.snackBar.open(`Added "${created.label}" to ${gym.name}`, 'Dismiss', { duration: 2500 });
+    } catch {
+      this.snackBar.open('Could not add equipment. Check connection or sign in again.', 'Dismiss', {
+        duration: 4000,
+      });
+    }
   }
 
   private async toggleEquipmentStatus(item: GymEquipmentRecord): Promise<void> {
@@ -255,17 +261,23 @@ export class GymBuilderComponent implements OnInit {
     event.preventDefault();
     const m = this.editEqModel();
     const label = m.label.trim() || this.equipmentDisplayName(m.equipmentType);
-    const updated = await this.api.updateEquipment(item.gymId, item.equipmentId, {
-      equipmentType: m.equipmentType,
-      label,
-      quantity: Math.max(1, Number(m.quantity) || 1),
-      notes: m.notes.trim() || null,
-    });
-    this.equipment.update((list) =>
-      list.map((e) => (e.equipmentId === item.equipmentId ? updated : e)),
-    );
-    this.editingEquipmentId.set(null);
-    this.snackBar.open(`Updated "${updated.label}"`, 'Dismiss', { duration: 2500 });
+    try {
+      const updated = await this.api.updateEquipment(item.gymId, item.equipmentId, {
+        equipmentType: m.equipmentType,
+        label,
+        quantity: Math.max(1, Number(m.quantity) || 1),
+        notes: m.notes.trim() || null,
+      });
+      this.equipment.update((list) =>
+        list.map((e) => (e.equipmentId === item.equipmentId ? updated : e)),
+      );
+      this.editingEquipmentId.set(null);
+      this.snackBar.open(`Updated "${updated.label}"`, 'Dismiss', { duration: 2500 });
+    } catch {
+      this.snackBar.open('Could not update equipment. Check connection or sign in again.', 'Dismiss', {
+        duration: 4000,
+      });
+    }
   }
 
   private async deleteEquipment(item: GymEquipmentRecord): Promise<void> {
@@ -336,18 +348,24 @@ export class GymBuilderComponent implements OnInit {
     const name = m.name.trim();
     if (!name) return;
 
-    const created = await this.api.createGym({
-      name,
-      visibility: m.visibility,
-      wifiSsid: m.wifiSsid.trim() || null,
-      geofenceRadiusMeters: Math.max(25, Number(m.geofenceRadiusMeters) || 150),
-      notes: m.notes.trim() || null,
-    });
+    try {
+      const created = await this.api.createGym({
+        name,
+        visibility: m.visibility,
+        wifiSsid: m.wifiSsid.trim() || null,
+        geofenceRadiusMeters: Math.max(25, Number(m.geofenceRadiusMeters) || 150),
+        notes: m.notes.trim() || null,
+      });
 
-    this.gyms.update((list) => [...list, created]);
-    this.closeNewGymModal();
-    await this.selectGym(created.gymId);
-    this.snackBar.open(`Created gym "${created.name}"`, 'Dismiss', { duration: 2500 });
+      this.gyms.update((list) => [...list, created]);
+      this.closeNewGymModal();
+      await this.selectGym(created.gymId);
+      this.snackBar.open(`Created gym "${created.name}"`, 'Dismiss', { duration: 2500 });
+    } catch {
+      this.snackBar.open('Could not create gym. Check connection or sign in again.', 'Dismiss', {
+        duration: 4000,
+      });
+    }
   }
 
   private pinCurrentGps(): void {

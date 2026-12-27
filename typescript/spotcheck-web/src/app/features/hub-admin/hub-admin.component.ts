@@ -337,6 +337,10 @@ export class HubAdminComponent implements OnInit {
       const created = await this.api.createInvite(Number(this.inviteModel().expiresInHours) || 24);
       this.invites.update((list) => [created, ...list]);
       await this.copyCode(created.code);
+    } catch {
+      this.snackBar.open('Could not create invite code. Check connection or permissions.', 'Dismiss', {
+        duration: 4000,
+      });
     } finally {
       this.creating.set(false);
     }
@@ -352,15 +356,21 @@ export class HubAdminComponent implements OnInit {
   }
 
   private async setRole(member: HubMember, role: Exclude<AccountRole, 'owner'>): Promise<void> {
-    const updated = await this.api.updateMemberRole(member.accountId, role);
-    this.members.update((list) =>
-      list.map((m) => (m.accountId === member.accountId ? updated : m)),
-    );
-    this.snackBar.open(
-      `${updated.displayName || updated.oidcSubject} is now ${updated.role}`,
-      'Dismiss',
-      { duration: 2500 },
-    );
+    try {
+      const updated = await this.api.updateMemberRole(member.accountId, role);
+      this.members.update((list) =>
+        list.map((m) => (m.accountId === member.accountId ? updated : m)),
+      );
+      this.snackBar.open(
+        `${updated.displayName || updated.oidcSubject} is now ${updated.role}`,
+        'Dismiss',
+        { duration: 2500 },
+      );
+    } catch {
+      this.snackBar.open('Could not update member role. Check connection or permissions.', 'Dismiss', {
+        duration: 4000,
+      });
+    }
   }
 
   private isExpired(iso: string): boolean {

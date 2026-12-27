@@ -114,7 +114,7 @@ public sealed class Slice1Tests
         }
 
         int t = 0;
-        foreach (float a in new[] { 170f, 150f, 145f, 140f, 120f, 90f, 88f, 85f, 105f, 110f, 120f, 165f, 168f, 170f })
+        foreach (float a in new[] { 170f, 150f, 145f, 140f, 115f, 90f, 88f, 85f, 125f, 135f, 150f, 165f, 168f, 170f })
         {
             Push(t, a);
             t += 150;
@@ -147,8 +147,8 @@ public sealed class Slice1Tests
         }
 
         int t = 0;
-        // Reaches bottomThreshold (<= 100) at 98, which violates shallow_depth (gt 95)
-        foreach (float a in new[] { 170f, 150f, 145f, 140f, 99f, 98f, 98f, 105f, 110f, 120f, 165f, 168f, 170f })
+        // Reaches bottomThreshold (<= 120) at 110, which counts AND violates shallow_depth (gt 95)
+        foreach (float a in new[] { 170f, 150f, 145f, 140f, 118f, 112f, 110f, 125f, 135f, 150f, 165f, 168f, 170f })
         {
             Push(t, a);
             t += 150;

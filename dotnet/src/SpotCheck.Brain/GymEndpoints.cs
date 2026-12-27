@@ -111,13 +111,14 @@ public static class GymEndpoints
             PinLocationBody body,
             HttpContext ctx,
             IRequestAccountResolver auth,
+            IAccountRepository accounts,
             IGymRepository gyms,
             CancellationToken ct) =>
         {
-            AuthenticatedCaller? caller = await auth.ResolveAsync(ctx, ct);
-            if (caller is null)
+            (AccountRecord? caller, IResult? error) = await AccountEndpoints.ResolveEnrolledAccountAsync(ctx, auth, accounts, ct);
+            if (error is not null || caller is null)
             {
-                return Results.Unauthorized();
+                return error!;
             }
 
             bool updated = await gyms.PinGymLocationAsync(gymId, caller.AccountId, body.Latitude, body.Longitude, body.GeofenceRadiusMeters, ct);
@@ -128,13 +129,14 @@ public static class GymEndpoints
             Guid gymId,
             HttpContext ctx,
             IRequestAccountResolver auth,
+            IAccountRepository accounts,
             IGymRepository gyms,
             CancellationToken ct) =>
         {
-            AuthenticatedCaller? caller = await auth.ResolveAsync(ctx, ct);
-            if (caller is null)
+            (AccountRecord? caller, IResult? error) = await AccountEndpoints.ResolveEnrolledAccountAsync(ctx, auth, accounts, ct);
+            if (error is not null || caller is null)
             {
-                return Results.Unauthorized();
+                return error!;
             }
 
             bool archived = await gyms.ArchiveGymAsync(gymId, caller.AccountId, ct);
@@ -145,13 +147,14 @@ public static class GymEndpoints
             Guid gymId,
             HttpContext ctx,
             IRequestAccountResolver auth,
+            IAccountRepository accounts,
             IGymRepository gyms,
             CancellationToken ct) =>
         {
-            AuthenticatedCaller? caller = await auth.ResolveAsync(ctx, ct);
-            if (caller is null)
+            (AccountRecord? caller, IResult? error) = await AccountEndpoints.ResolveEnrolledAccountAsync(ctx, auth, accounts, ct);
+            if (error is not null || caller is null)
             {
-                return Results.Unauthorized();
+                return error!;
             }
 
             return Results.Ok(await gyms.ListEquipmentAsync(gymId, caller.AccountId, ct));
@@ -166,13 +169,12 @@ public static class GymEndpoints
             IGymRepository gyms,
             CancellationToken ct) =>
         {
-            AuthenticatedCaller? caller = await auth.ResolveAsync(ctx, ct);
-            if (caller is null)
+            (AccountRecord? caller, IResult? error) = await AccountEndpoints.ResolveEnrolledAccountAsync(ctx, auth, accounts, ct);
+            if (error is not null || caller is null)
             {
-                return Results.Unauthorized();
+                return error!;
             }
 
-            await accounts.EnsureAccountAsync(caller.AccountId, caller.Subject, caller.DisplayName, ct);
             GymEquipmentRecord? item = await gyms.AddEquipmentAsync(
                 gymId, body.EquipmentType, body.Label, body.Quantity, caller.AccountId, body.Notes, ct);
             return item is null ? Results.NotFound() : Results.Created($"/api/gyms/{gymId}/equipment/{item.EquipmentId}", item);
@@ -187,13 +189,12 @@ public static class GymEndpoints
             IGymRepository gyms,
             CancellationToken ct) =>
         {
-            AuthenticatedCaller? caller = await auth.ResolveAsync(ctx, ct);
-            if (caller is null)
+            (AccountRecord? caller, IResult? error) = await AccountEndpoints.ResolveEnrolledAccountAsync(ctx, auth, accounts, ct);
+            if (error is not null || caller is null)
             {
-                return Results.Unauthorized();
+                return error!;
             }
 
-            await accounts.EnsureAccountAsync(caller.AccountId, caller.Subject, caller.DisplayName, ct);
             GymEquipmentRecord? updated = await gyms.UpdateEquipmentAsync(
                 equipmentId, body.EquipmentType, body.Label, body.Quantity, caller.AccountId, body.Notes, ct);
             return updated is null ? Results.NotFound() : Results.Ok(updated);
@@ -204,13 +205,14 @@ public static class GymEndpoints
             UpdateEquipmentStatusBody body,
             HttpContext ctx,
             IRequestAccountResolver auth,
+            IAccountRepository accounts,
             IGymRepository gyms,
             CancellationToken ct) =>
         {
-            AuthenticatedCaller? caller = await auth.ResolveAsync(ctx, ct);
-            if (caller is null)
+            (AccountRecord? caller, IResult? error) = await AccountEndpoints.ResolveEnrolledAccountAsync(ctx, auth, accounts, ct);
+            if (error is not null || caller is null)
             {
-                return Results.Unauthorized();
+                return error!;
             }
 
             bool updated = await gyms.UpdateEquipmentStatusAsync(equipmentId, body.Status, caller.AccountId, body.Notes, ct);
@@ -221,13 +223,14 @@ public static class GymEndpoints
             Guid equipmentId,
             HttpContext ctx,
             IRequestAccountResolver auth,
+            IAccountRepository accounts,
             IGymRepository gyms,
             CancellationToken ct) =>
         {
-            AuthenticatedCaller? caller = await auth.ResolveAsync(ctx, ct);
-            if (caller is null)
+            (AccountRecord? caller, IResult? error) = await AccountEndpoints.ResolveEnrolledAccountAsync(ctx, auth, accounts, ct);
+            if (error is not null || caller is null)
             {
-                return Results.Unauthorized();
+                return error!;
             }
 
             bool deleted = await gyms.DeleteEquipmentAsync(equipmentId, caller.AccountId, ct);

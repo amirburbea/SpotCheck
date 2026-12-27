@@ -15,6 +15,7 @@ enum class MessageType(val code: UByte) {
     END_SET_REQUEST(5u),
     EQUIPMENT_STATUS_REQUEST(6u),
     VOICE_QUERY_REQUEST(7u),
+    END_SESSION_REQUEST(8u),
 
     // Server -> Client responses (Protobuf)
     AUTHENTICATE_RESPONSE(101u),

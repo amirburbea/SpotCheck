@@ -28,6 +28,11 @@ CoachLlmOptions llmOptions = new();
 builder.Configuration.GetSection(CoachLlmOptions.SectionName).Bind(llmOptions);
 builder.Services.AddSingleton(llmOptions);
 builder.Services.AddHttpClient("CoachLlm");
+
+RecordingOptions recordingOptions = new();
+builder.Configuration.GetSection(RecordingOptions.SectionName).Bind(recordingOptions);
+builder.Services.AddSingleton(recordingOptions);
+builder.Services.AddSingleton<ISkeletonRecorder, JsonlSkeletonRecorder>();
 #if DEBUG
 builder.Services.AddHttpClient(AngularDevProxyMiddleware.HttpClientName);
 #endif
@@ -101,7 +106,12 @@ app.UseMiddleware<AngularDevProxyMiddleware>();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
-app.Map("/ws", async (HttpContext httpContext, IRequestAccountResolver auth, SessionHub hub, CancellationToken ct) =>
+app.Map("/ws", async (
+    HttpContext httpContext,
+    IRequestAccountResolver auth,
+    SessionHub hub,
+    ISkeletonRecorder recorder,
+    CancellationToken ct) =>
 {
     if (!httpContext.WebSockets.IsWebSocketRequest)
     {
@@ -114,6 +124,17 @@ app.Map("/ws", async (HttpContext httpContext, IRequestAccountResolver auth, Ses
     {
         httpContext.Response.StatusCode = StatusCodes.Status401Unauthorized;
         return;
+    }
+
+    IAccountRepository? accounts = httpContext.RequestServices.GetService<IAccountRepository>();
+    if (accounts is not null)
+    {
+        AccountRecord? enrolled = await accounts.FindByAccountIdAsync(caller.AccountId, ct);
+        if (enrolled is null)
+        {
+            httpContext.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
     }
 
     using WebSocket ws = await httpContext.WebSockets.AcceptWebSocketAsync();
@@ -142,6 +163,7 @@ app.Map("/ws", async (HttpContext httpContext, IRequestAccountResolver auth, Ses
             {
                 RegisterSessionRequest req = RegisterSessionRequest.Parser.ParseFrom(body);
                 RegisterSessionResponse resp = await session.RegisterSessionAsync(req, ct);
+                recorder.RecordSessionRegistered(caller.AccountId, session.SessionId, resp.SessionStartEpochMs, req);
                 await SendBinaryAsync(ws, FrameCodec.EncodeControl(MessageType.RegisterSessionResponse, resp), ct);
                 break;
             }
@@ -162,6 +184,7 @@ app.Map("/ws", async (HttpContext httpContext, IRequestAccountResolver auth, Ses
             case MessageType.StartSetRequest:
             {
                 StartSetRequest req = StartSetRequest.Parser.ParseFrom(body);
+                recorder.RecordSetStarted(session.SessionId, req);
                 (StartSetResponse? resp, ErrorResponse? err, IReadOnlyList<SensorControl> controls) = session.StartSet(req);
                 if (err is not null)
                 {
@@ -180,7 +203,9 @@ app.Map("/ws", async (HttpContext httpContext, IRequestAccountResolver auth, Ses
             case MessageType.EndSetRequest:
             {
                 EndSetRequest req = EndSetRequest.Parser.ParseFrom(body);
+                int repsCompleted = session.Context.CompletedRepsInSet;
                 (AckResponse ack, IReadOnlyList<SensorControl> controls, CoachCue? debriefCue) = await session.EndSetAsync(req, ct);
+                recorder.RecordSetEnded(session.SessionId, req, repsCompleted);
                 await SendBinaryAsync(ws, FrameCodec.EncodeControl(MessageType.AckResponse, ack), ct);
                 foreach (SensorControl ctrl in controls)
                 {
@@ -194,27 +219,44 @@ app.Map("/ws", async (HttpContext httpContext, IRequestAccountResolver auth, Ses
 
                 break;
             }
+            case MessageType.EndSessionRequest:
+            {
+                EndSessionRequest req = EndSessionRequest.Parser.ParseFrom(body);
+                (AckResponse ack, IReadOnlyList<SensorControl> controls) = await session.EndSessionAsync(req, ct);
+                recorder.RecordSessionEnded(session.SessionId);
+                hub.Remove(caller.AccountId);
+                await SendBinaryAsync(ws, FrameCodec.EncodeControl(MessageType.AckResponse, ack), ct);
+                foreach (SensorControl ctrl in controls)
+                {
+                    await SendBinaryAsync(ws, FrameCodec.EncodeControl(MessageType.SensorControl, ctrl), ct);
+                }
+
+                // Start a fresh ManagedUserSession if this same socket later begins another workout.
+                session = hub.GetOrCreate(caller.AccountId);
+                break;
+            }
             case MessageType.VoiceQueryRequest:
             {
                 VoiceQueryRequest req = VoiceQueryRequest.Parser.ParseFrom(body);
                 CoachCue? reply = await session.HandleVoiceQueryAsync(req, ct);
                 if (reply is not null)
-                    {
-                        await SendBinaryAsync(ws, FrameCodec.EncodeControl(MessageType.CoachCue, reply), ct);
-                    }
+                {
+                    await SendBinaryAsync(ws, FrameCodec.EncodeControl(MessageType.CoachCue, reply), ct);
+                }
 
-                    break;
+                break;
             }
             case MessageType.PoseFrame:
             {
                 PoseFrame frame = PoseFrame.DecodeBody(body);
+                recorder.RecordRawPoseFrame(session.SessionId, body, frame);
                 IReadOnlyList<CoachCue> cues = session.IngestPoseFrame(frame);
                 foreach (CoachCue cue in cues)
-                    {
-                        await SendBinaryAsync(ws, FrameCodec.EncodeControl(MessageType.CoachCue, cue), ct);
-                    }
+                {
+                    await SendBinaryAsync(ws, FrameCodec.EncodeControl(MessageType.CoachCue, cue), ct);
+                }
 
-                    break;
+                break;
             }
         }
     }

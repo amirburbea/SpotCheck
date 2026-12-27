@@ -16,6 +16,7 @@ public enum MessageType : byte
     EndSetRequest = 5,
     EquipmentStatusRequest = 6,
     VoiceQueryRequest = 7,
+    EndSessionRequest = 8,
 
     // Server -> Client responses (Protobuf)
     AuthenticateResponse = 101,

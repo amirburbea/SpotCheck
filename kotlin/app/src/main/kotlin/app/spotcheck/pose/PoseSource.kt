@@ -1,5 +1,6 @@
 package app.spotcheck.pose
 
+import android.os.SystemClock
 import app.spotcheck.protocol.ImageLandmark
 import app.spotcheck.protocol.PoseFrame
 import app.spotcheck.protocol.PoseFrameFlags
@@ -41,14 +42,15 @@ class SyntheticSquatPoseSource(
         if (job != null) return
         job = scope.launch {
             var seq = 1u
-            var tsDeltaMs = 0
+            var animMs = 0
             while (isActive) {
-                val phase = (tsDeltaMs % 3000) / 3000f * (2f * PI.toFloat())
+                val phase = (animMs % 3000) / 3000f * (2f * PI.toFloat())
                 val squatDepth = (1f - cos(phase)) * 0.5f // 0 = standing, 1 = bottom
-                val frame = buildAnimatedFrame(seq++, tsDeltaMs, squatDepth)
+                val monoMs = (SystemClock.elapsedRealtime() and 0x7FFFFFFFL).toInt()
+                val frame = buildAnimatedFrame(seq++, monoMs, squatDepth)
                 _latestFrame.value = frame
                 onFrame(frame)
-                tsDeltaMs += 50
+                animMs += 50
                 delay(50) // 20 fps
             }
         }
