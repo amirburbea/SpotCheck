@@ -2,7 +2,8 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 10px 12px;
   max-width: 1600px;
   margin: 0 auto;
   padding: 14px 24px 0;
@@ -11,12 +12,18 @@
 .gym-page-header h1 {
   font-size: 1.4rem;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .toolbar-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
+}
+
+.toolbar-actions button {
+  white-space: nowrap;
 }
 
 .mode-pill {
@@ -27,6 +34,7 @@
   background: var(--surface-elevated);
   border: 1px solid var(--border);
   color: var(--warn);
+  white-space: nowrap;
 }
 
 .mode-pill.live {
@@ -44,6 +52,29 @@
 
 @media (max-width: 820px) {
   .workspace {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .gym-page-header {
+    padding: 12px 16px 0;
+  }
+
+  .workspace {
+    padding: 12px 16px;
+  }
+
+  .equipment-row {
+    flex-wrap: wrap;
+  }
+
+  .eq-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .native-row {
     grid-template-columns: 1fr;
   }
 }

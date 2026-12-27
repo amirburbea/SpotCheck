@@ -142,3 +142,23 @@ select:user-valid {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Clean, unclipped snackbars across desktop and embedded mobile WebView */
+.mat-mdc-snack-bar-container {
+  --mat-snack-bar-container-color: light-dark(#1e293b, #1e293b);
+  --mat-snack-bar-supporting-text-color: #f2f6fa;
+  --mat-snack-bar-button-color: #60a5fa;
+  margin-bottom: max(18px, env(safe-area-inset-bottom)) !important;
+}
+
+.mat-mdc-snack-bar-container .mdc-snackbar__surface {
+  border-radius: 12px !important;
+  border: 1px solid light-dark(#334155, #334155);
+  padding: 4px 8px;
+}
+
+.mat-mdc-snack-bar-container .mat-mdc-snack-bar-label {
+  padding-top: 10px !important;
+  padding-bottom: 10px !important;
+  line-height: 1.35 !important;
+}
