@@ -1,7 +1,7 @@
 .profile-page {
-  max-width: 1180px;
+  max-width: 1600px;
   margin: 0 auto;
-  padding: 16px;
+  padding: 16px 24px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -81,7 +81,8 @@
 .form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  column-gap: 12px;
+  row-gap: 14px;
 }
 
 .span-2 {

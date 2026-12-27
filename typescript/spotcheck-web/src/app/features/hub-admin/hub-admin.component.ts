@@ -162,9 +162,9 @@ import { HubAdminApiService } from '../../core/hub-admin-api.service';
   `,
   styles: `
     .admin-page {
-      max-width: 1180px;
+      max-width: 1600px;
       margin: 0 auto;
-      padding: 16px;
+      padding: 16px 24px;
       display: flex;
       flex-direction: column;
       gap: 14px;
