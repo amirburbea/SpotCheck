@@ -64,12 +64,24 @@ import app.spotcheck.net.OkHttpBrainClient
 import app.spotcheck.pose.CameraXMediaPipePoseSource
 import app.spotcheck.pose.PoseSource
 import app.spotcheck.pose.SyntheticSquatPoseSource
+import app.spotcheck.ui.CameraAlignmentScreen
 import app.spotcheck.ui.CompanionModeScreen
+import app.spotcheck.ui.CompletedSetSummary
+import app.spotcheck.ui.DefaultAlphaExercises
+import app.spotcheck.ui.ExerciseInstructionsDialog
 import app.spotcheck.ui.GoogleSansDisplay
 import app.spotcheck.ui.GoogleSansText
+import app.spotcheck.ui.GymLobbyScreen
+import app.spotcheck.ui.LiveSetScreen
 import app.spotcheck.ui.ModePickerScreen
+import app.spotcheck.ui.PlannedExercise
+import app.spotcheck.ui.RestAndCoachScreen
 import app.spotcheck.ui.SignInScreen
-import app.spotcheck.ui.SpotCheckScreen
+import app.spotcheck.ui.SpotterStep
+import app.spotcheck.ui.UpNextScreen
+import app.spotcheck.ui.WeightUnit
+import app.spotcheck.ui.displayToKg
+import app.spotcheck.ui.kgToDisplay
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -85,8 +97,10 @@ class MainActivity : FragmentActivity() {
     private lateinit var companionPipeline: CompanionPosePipeline
 
     private var appMode by mutableStateOf(AppMode.UNSET)
+    private var spotterStep by mutableStateOf(SpotterStep.LOBBY)
     private var brainWsUrl by mutableStateOf(SharedPrefsDeviceModeStore.DEFAULT_BRAIN_WS_URL)
     private var poseSource by mutableStateOf<PoseSource?>(null)
+    private var latestCompanionFrame by mutableStateOf<app.spotcheck.protocol.PoseFrame?>(null)
     private var isLiveCamera by mutableStateOf(false)
     private var useRearCamera by mutableStateOf(false)
     private var repCount by mutableIntStateOf(0)
@@ -96,6 +110,19 @@ class MainActivity : FragmentActivity() {
     private var selectedDurationMin by mutableStateOf<Int?>(60)
     private var batteryPct by mutableIntStateOf(100)
     private var tempC by mutableFloatStateOf(30f)
+
+    // CUJ workout session state
+    private val availableGyms = listOf("One Rincon Gym", "Home Gym")
+    private var selectedGymName by mutableStateOf("One Rincon Gym")
+    private var workoutExercises by mutableStateOf(DefaultAlphaExercises)
+    private var currentExerciseIndex by mutableIntStateOf(0)
+    private var currentSetNumber by mutableIntStateOf(1)
+    private var sessionElapsedSec by mutableIntStateOf(0)
+    private var setElapsedSec by mutableIntStateOf(0)
+    private var restElapsedSec by mutableIntStateOf(0)
+    private var lastCompletedSet by mutableStateOf<CompletedSetSummary?>(null)
+    private var showInstructionsDialog by mutableStateOf(false)
+    private var showExercisePickerDialog by mutableStateOf(false)
 
     private val requestSpotterCameraPerm = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -155,8 +182,11 @@ class MainActivity : FragmentActivity() {
 
         lifecycleScope.launch {
             bleHub.companionFrames.collect { companionFrame ->
-                if (appMode == AppMode.SPOTTER && isSetActive) {
-                    brainClient.sendPoseFrame(companionFrame)
+                if (appMode == AppMode.SPOTTER) {
+                    latestCompanionFrame = companionFrame
+                    if (isSetActive) {
+                        brainClient.sendPoseFrame(companionFrame)
+                    }
                 }
             }
         }
@@ -199,15 +229,56 @@ class MainActivity : FragmentActivity() {
             val offerBiometricSave by authManager.offerBiometricSave.collectAsState()
             var autoUnlockPrompted by remember { mutableStateOf(false) }
 
-            LaunchedEffect(appMode, authState) {
+            LaunchedEffect(appMode, authState, spotterStep) {
                 if (appMode == AppMode.SPOTTER) {
                     if (authState is AuthState.LockedVault && !autoUnlockPrompted) {
                         autoUnlockPrompted = true
                         authManager.unlockWithBiometrics(this@MainActivity) { block ->
                             lifecycleScope.launch { block() }
                         }
-                    } else if (authState is AuthState.SignedIn && poseSource == null) {
-                        ensureSpotterCameraStarted()
+                    } else if (authState is AuthState.SignedIn) {
+                        val needsCamera = spotterStep == SpotterStep.ALIGNMENT || spotterStep == SpotterStep.LIVE_SET
+                        if (needsCamera && poseSource == null) {
+                            ensureSpotterCameraStarted()
+                        } else if (!needsCamera && poseSource != null) {
+                            poseSource?.stop()
+                            poseSource = null
+                        }
+                        if (spotterStep == SpotterStep.ALIGNMENT) {
+                            bleHub.setAllCompanionsMode(BleSensorMode.ACTIVE, 15)
+                        } else if (!isSetActive) {
+                            bleHub.setAllCompanionsMode(BleSensorMode.IDLE, 0)
+                        }
+                    }
+                }
+            }
+
+            // Session elapsed timer (runs across Setup, Alignment, Live Set, and Rest)
+            LaunchedEffect(appMode, spotterStep) {
+                if (appMode == AppMode.SPOTTER && spotterStep != SpotterStep.LOBBY) {
+                    while (true) {
+                        delay(1_000)
+                        sessionElapsedSec += 1
+                    }
+                }
+            }
+
+            // Active Set timer (runs during Live Set)
+            LaunchedEffect(appMode, spotterStep, isSetActive) {
+                if (appMode == AppMode.SPOTTER && spotterStep == SpotterStep.LIVE_SET && isSetActive) {
+                    while (true) {
+                        delay(1_000)
+                        setElapsedSec += 1
+                    }
+                }
+            }
+
+            // Between-Set Rest timer (runs on Rest screen)
+            LaunchedEffect(appMode, spotterStep) {
+                if (appMode == AppMode.SPOTTER && spotterStep == SpotterStep.REST) {
+                    while (true) {
+                        delay(1_000)
+                        restElapsedSec += 1
                     }
                 }
             }
@@ -319,6 +390,36 @@ class MainActivity : FragmentActivity() {
                                     modifier = Modifier.padding(vertical = 8.dp),
                                 )
                                 Text(
+                                    text = "Gym",
+                                    color = Color(0xFF9E9E9E),
+                                    fontFamily = GoogleSansText,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                                )
+                                for (gym in availableGyms) {
+                                    val isCurrent = gym == selectedGymName
+                                    NavigationDrawerItem(
+                                        label = {
+                                            Text(
+                                                text = if (isCurrent) "$gym ✓" else gym,
+                                                color = if (isCurrent) Color(0xFF00E676) else Color.White,
+                                                fontFamily = GoogleSansText,
+                                            )
+                                        },
+                                        selected = false,
+                                        colors = itemColors,
+                                        onClick = {
+                                            selectedGymName = gym
+                                            uiScope.launch { drawerState.close() }
+                                        },
+                                    )
+                                }
+
+                                HorizontalDivider(
+                                    color = Color(0xFF26302A),
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                )
+                                Text(
                                     text = "Companions",
                                     color = Color(0xFF9E9E9E),
                                     fontFamily = GoogleSansText,
@@ -413,33 +514,195 @@ class MainActivity : FragmentActivity() {
                             val peers by bleHub.connectedPeers.collectAsState()
                             val rearAvail by rearDisplay.isAvailable.collectAsState()
                             val rearActive by rearDisplay.isActive.collectAsState()
+                            val currentExercise = workoutExercises[currentExerciseIndex.coerceIn(0, workoutExercises.lastIndex)]
 
-                            SpotCheckScreen(
-                                frame = frame,
-                                connectionState = connState,
-                                repCount = repCount,
-                                lastCueText = lastCueText,
-                                highlightJoints = highlightJoints,
-                                isSetActive = isSetActive,
-                                isLiveCamera = isLiveCamera,
-                                lensLabel = if (useRearCamera) "Rear 1x" else "Front",
-                                fps = fps,
-                                companionCount = peers.size,
-                                selectedDurationMin = selectedDurationMin,
-                                rearDisplayAvailable = rearAvail,
-                                rearDisplayActive = rearActive,
-                                onOpenMenu = { uiScope.launch { drawerState.open() } },
-                                onSelectDuration = { selectedDurationMin = it },
-                                onToggleConnect = {
-                                    if (connState == ConnectionState.CONNECTED) {
+                            when (spotterStep) {
+                                SpotterStep.LOBBY -> GymLobbyScreen(
+                                    gymName = selectedGymName,
+                                    connectionState = connState,
+                                    selectedDurationMin = selectedDurationMin,
+                                    companionLabels = peers.map { it.label },
+                                    plannedExercises = workoutExercises,
+                                    onOpenMenu = { uiScope.launch { drawerState.open() } },
+                                    onToggleConnect = {
+                                        if (connState == ConnectionState.CONNECTED) {
+                                            brainClient.disconnect()
+                                        } else {
+                                            brainClient.connect(brainWsUrl, Build.MODEL, selectedDurationMin)
+                                        }
+                                    },
+                                    onSelectDuration = { selectedDurationMin = it },
+                                    onStartPlannedWorkout = {
+                                        sessionElapsedSec = 0
+                                        currentExerciseIndex = 0
+                                        currentSetNumber = 1
+                                        if (connState == ConnectionState.DISCONNECTED) {
+                                            brainClient.connect(brainWsUrl, Build.MODEL, selectedDurationMin)
+                                        }
+                                        spotterStep = SpotterStep.UP_NEXT
+                                    },
+                                    onStartFreestyleWorkout = {
+                                        sessionElapsedSec = 0
+                                        currentSetNumber = 1
+                                        if (connState == ConnectionState.DISCONNECTED) {
+                                            brainClient.connect(brainWsUrl, Build.MODEL, selectedDurationMin)
+                                        }
+                                        spotterStep = SpotterStep.UP_NEXT
+                                        showExercisePickerDialog = true
+                                    },
+                                    onOpenCompanions = { uiScope.launch { drawerState.open() } },
+                                )
+
+                                SpotterStep.UP_NEXT -> UpNextScreen(
+                                    exercise = currentExercise,
+                                    exerciseIndex = currentExerciseIndex,
+                                    totalExercises = workoutExercises.size,
+                                    sessionElapsedSec = sessionElapsedSec,
+                                    targetDurationMin = selectedDurationMin,
+                                    companionCount = peers.size,
+                                    onOpenMenu = { uiScope.launch { drawerState.open() } },
+                                    onEndWorkout = {
+                                        isSetActive = false
                                         brainClient.disconnect()
-                                    } else {
-                                        brainClient.connect(brainWsUrl, Build.MODEL, selectedDurationMin)
-                                    }
-                                },
-                                onToggleSet = ::toggleSet,
-                                onToggleRearDisplay = { rearDisplay.toggleRearDisplay() },
-                            )
+                                        spotterStep = SpotterStep.LOBBY
+                                    },
+                                    onAdjustWeight = ::adjustCurrentExerciseWeight,
+                                    onToggleWeightUnit = ::toggleCurrentExerciseWeightUnit,
+                                    onOpenInstructions = { showInstructionsDialog = true },
+                                    onMarkInUse = ::advanceToNextExercise,
+                                    onMarkOutOfOrder = ::advanceToNextExercise,
+                                    onPickExercise = { showExercisePickerDialog = true },
+                                    onAlignCameras = { spotterStep = SpotterStep.ALIGNMENT },
+                                    onSkipToLiveSet = {
+                                        repCount = 0
+                                        setElapsedSec = 0
+                                        lastCueText = null
+                                        highlightJoints = emptySet()
+                                        spotterStep = SpotterStep.LIVE_SET
+                                    },
+                                    onPushToTalk = {
+                                        lastCueText = "Push-to-Talk voice coaching coming next!"
+                                    },
+                                )
+
+                                SpotterStep.ALIGNMENT -> CameraAlignmentScreen(
+                                    exerciseName = currentExercise.name,
+                                    cameraHint = currentExercise.cameraHint,
+                                    primaryFrame = frame,
+                                    companionFrame = latestCompanionFrame,
+                                    hasCompanion = peers.isNotEmpty(),
+                                    lensLabel = if (useRearCamera) "Rear 1x" else "Front",
+                                    fps = fps,
+                                    rearDisplayAvailable = rearAvail,
+                                    rearDisplayActive = rearActive,
+                                    onBackToSetup = { spotterStep = SpotterStep.UP_NEXT },
+                                    onToggleRearDisplay = { rearDisplay.toggleRearDisplay() },
+                                    onReadyForSet = {
+                                        repCount = 0
+                                        setElapsedSec = 0
+                                        lastCueText = null
+                                        highlightJoints = emptySet()
+                                        spotterStep = SpotterStep.LIVE_SET
+                                    },
+                                )
+
+                                SpotterStep.LIVE_SET -> LiveSetScreen(
+                                    exercise = currentExercise,
+                                    setNumber = currentSetNumber,
+                                    frame = frame,
+                                    repCount = repCount,
+                                    setElapsedSec = setElapsedSec,
+                                    isSetActive = isSetActive,
+                                    lastCueText = lastCueText,
+                                    highlightJoints = highlightJoints,
+                                    rearDisplayAvailable = rearAvail,
+                                    rearDisplayActive = rearActive,
+                                    onBackToSetup = { spotterStep = SpotterStep.UP_NEXT },
+                                    onToggleSet = ::toggleSet,
+                                    onToggleRearDisplay = { rearDisplay.toggleRearDisplay() },
+                                )
+
+                                SpotterStep.REST -> RestAndCoachScreen(
+                                    exercise = currentExercise,
+                                    lastSet = lastCompletedSet ?: CompletedSetSummary(
+                                        setNumber = currentSetNumber,
+                                        reps = repCount,
+                                        durationSec = setElapsedSec,
+                                        weightKg = currentExercise.weightKg,
+                                        formFlags = emptyList(),
+                                        debriefText = lastCueText,
+                                    ),
+                                    hasMoreSets = currentSetNumber < currentExercise.targetSets,
+                                    restElapsedSec = restElapsedSec,
+                                    targetRestSec = currentExercise.restSeconds,
+                                    sessionElapsedSec = sessionElapsedSec,
+                                    targetDurationMin = selectedDurationMin,
+                                    onOpenMenu = { uiScope.launch { drawerState.open() } },
+                                    onAdjustWeight = ::adjustCurrentExerciseWeight,
+                                    onToggleWeightUnit = ::toggleCurrentExerciseWeightUnit,
+                                    onStartNextSet = {
+                                        currentSetNumber += 1
+                                        repCount = 0
+                                        setElapsedSec = 0
+                                        lastCueText = null
+                                        highlightJoints = emptySet()
+                                        spotterStep = SpotterStep.LIVE_SET
+                                    },
+                                    onNextExercise = {
+                                        advanceToNextExercise()
+                                        spotterStep = SpotterStep.UP_NEXT
+                                    },
+                                    onRealign = { spotterStep = SpotterStep.ALIGNMENT },
+                                    onPushToTalk = {
+                                        lastCueText = "Push-to-Talk voice coaching coming next!"
+                                    },
+                                )
+                            }
+
+                            if (showInstructionsDialog) {
+                                ExerciseInstructionsDialog(
+                                    exercise = currentExercise,
+                                    onDismiss = { showInstructionsDialog = false },
+                                    onProceedToAlign = {
+                                        showInstructionsDialog = false
+                                        spotterStep = SpotterStep.ALIGNMENT
+                                    },
+                                )
+                            }
+
+                            if (showExercisePickerDialog) {
+                                AlertDialog(
+                                    onDismissRequest = { showExercisePickerDialog = false },
+                                    containerColor = Color(0xFF121614),
+                                    titleContentColor = Color.White,
+                                    title = { Text("Pick an exercise", fontFamily = GoogleSansDisplay) },
+                                    text = {
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            workoutExercises.forEachIndexed { idx, ex ->
+                                                Text(
+                                                    text = "${ex.name} (${ex.equipment})",
+                                                    color = if (idx == currentExerciseIndex) Color(0xFF00E676) else Color.White,
+                                                    fontFamily = GoogleSansText,
+                                                    fontSize = 15.sp,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clickable {
+                                                            currentExerciseIndex = idx
+                                                            currentSetNumber = 1
+                                                            showExercisePickerDialog = false
+                                                        }
+                                                        .padding(vertical = 8.dp),
+                                                )
+                                            }
+                                        }
+                                    },
+                                    confirmButton = {
+                                        TextButton(onClick = { showExercisePickerDialog = false }) {
+                                            Text("Close", fontFamily = GoogleSansText)
+                                        }
+                                    },
+                                )
+                            }
                         }
 
                         AppMode.COMPANION -> {
@@ -547,9 +810,7 @@ class MainActivity : FragmentActivity() {
 
         when (newMode) {
             AppMode.SPOTTER -> {
-                if (authManager.state.value is AuthState.SignedIn) {
-                    ensureSpotterCameraStarted()
-                }
+                spotterStep = SpotterStep.LOBBY
             }
             AppMode.COMPANION -> {
                 val perms = arrayOf(
@@ -615,25 +876,87 @@ class MainActivity : FragmentActivity() {
                 keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ||
                 keyCode == KeyEvent.KEYCODE_CAMERA)
         ) {
-            toggleSet()
-            return true
+            when (spotterStep) {
+                SpotterStep.LIVE_SET -> {
+                    toggleSet()
+                    return true
+                }
+                SpotterStep.REST -> {
+                    val currentExercise = workoutExercises[currentExerciseIndex.coerceIn(0, workoutExercises.lastIndex)]
+                    if (currentSetNumber < currentExercise.targetSets) {
+                        currentSetNumber += 1
+                        repCount = 0
+                        setElapsedSec = 0
+                        lastCueText = null
+                        highlightJoints = emptySet()
+                        spotterStep = SpotterStep.LIVE_SET
+                        toggleSet()
+                        return true
+                    }
+                }
+                else -> Unit
+            }
         }
         return super.onKeyDown(keyCode, event)
     }
 
+    private fun adjustCurrentExerciseWeight(deltaInDisplayUnit: Double) {
+        val idx = currentExerciseIndex.coerceIn(0, workoutExercises.lastIndex)
+        val updated = workoutExercises.toMutableList()
+        val ex = updated[idx]
+        val nextDisplay = (kgToDisplay(ex.weightKg, ex.weightUnit) + deltaInDisplayUnit).coerceAtLeast(0.0)
+        updated[idx] = ex.copy(weightKg = displayToKg(nextDisplay, ex.weightUnit))
+        workoutExercises = updated
+    }
+
+    private fun toggleCurrentExerciseWeightUnit() {
+        val idx = currentExerciseIndex.coerceIn(0, workoutExercises.lastIndex)
+        val updated = workoutExercises.toMutableList()
+        val ex = updated[idx]
+        val nextUnit = if (ex.weightUnit == WeightUnit.LB) WeightUnit.KG else WeightUnit.LB
+        updated[idx] = ex.copy(weightUnit = nextUnit)
+        workoutExercises = updated
+    }
+
+    private fun advanceToNextExercise() {
+        currentExerciseIndex = (currentExerciseIndex + 1) % workoutExercises.size
+        currentSetNumber = 1
+        repCount = 0
+        setElapsedSec = 0
+        restElapsedSec = 0
+        lastCueText = null
+        highlightJoints = emptySet()
+    }
+
     private fun toggleSet() {
+        val currentExercise = workoutExercises[currentExerciseIndex.coerceIn(0, workoutExercises.lastIndex)]
         if (isSetActive) {
             isSetActive = false
             highlightJoints = emptySet()
             bleHub.setAllCompanionsMode(BleSensorMode.IDLE, 0)
             brainClient.endSet()
+            lastCompletedSet = CompletedSetSummary(
+                setNumber = currentSetNumber,
+                reps = repCount,
+                durationSec = setElapsedSec,
+                weightKg = currentExercise.weightKg,
+                formFlags = emptyList(),
+                debriefText = lastCueText,
+            )
+            restElapsedSec = 0
+            spotterStep = SpotterStep.REST
         } else {
             isSetActive = true
             repCount = 0
+            setElapsedSec = 0
             lastCueText = null
             highlightJoints = emptySet()
             bleHub.setAllCompanionsMode(BleSensorMode.ACTIVE, 18)
-            brainClient.startSet(exerciseId = "back_squat", weightKg = 100.0, targetReps = 5)
+            brainClient.startSet(
+                exerciseId = currentExercise.id,
+                weightKg = currentExercise.weightKg,
+                targetReps = currentExercise.targetReps,
+            )
         }
     }
 

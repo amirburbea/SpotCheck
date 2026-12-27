@@ -274,6 +274,9 @@ class AppAuthSessionManager(
             ?: (System.currentTimeMillis() + 50L * 60L * 1000L)
         if (!tokenResp.refreshToken.isNullOrBlank()) {
             refreshToken = tokenResp.refreshToken
+            if (fromVaultUnlock) {
+                vault.updateRefreshTokenSilently(tokenResp.refreshToken!!)
+            }
         }
         promptLoginOnNextAuth = false
         authKind = AuthKind.OIDC
