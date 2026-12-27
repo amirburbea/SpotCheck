@@ -69,6 +69,28 @@ app.MapGet("/health", (SessionHub hub, ExerciseCatalog catalog, ICoachLlmClient 
     status = "ok"
 }));
 
+app.MapGet("/api/auth/config", (AuthenticationOptions options) =>
+{
+    List<PublicOidcProviderConfig> providers = options.Providers
+        .Where(p => !string.IsNullOrWhiteSpace(p.Authority))
+        .Select(p => new PublicOidcProviderConfig(
+            p.Scheme,
+            p.Authority,
+            p.Issuer,
+            p.ClientId ?? string.Empty,
+            p.Scope ?? string.Empty,
+            p.MobileRedirectUri ?? string.Empty,
+            p.WebRedirectUri ?? string.Empty))
+        .ToList();
+
+    return Results.Ok(new
+    {
+        service = "SpotCheck.Brain",
+        configured = providers.Count > 0,
+        providers,
+    });
+});
+
 app.MapGymEndpoints();
 app.MapAccountEndpoints();
 app.MapHubAdminEndpoints();

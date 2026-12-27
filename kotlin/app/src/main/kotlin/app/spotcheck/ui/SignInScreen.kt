@@ -29,10 +29,12 @@ import app.spotcheck.auth.AuthState
 
 @Composable
 fun SignInScreen(
+    brainBaseUrl: String,
     authState: AuthState,
     isOidcConfigured: Boolean,
     onSignInWithOidc: () -> Unit,
     onUnlockVault: () -> Unit,
+    onChangeBrainUrl: () -> Unit,
     onSwitchToCompanion: () -> Unit,
 ) {
     val c = SpotCheckPalette.colors
@@ -56,10 +58,10 @@ fun SignInScreen(
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                text = "Sign in to connect your Spotter to the Brain",
+                text = "Sign in to connect to $brainBaseUrl",
                 color = c.muted,
                 fontFamily = GoogleSansText,
-                fontSize = 15.sp,
+                fontSize = 14.sp,
                 textAlign = TextAlign.Center,
             )
 
@@ -181,7 +183,16 @@ fun SignInScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+
+            TextButton(onClick = onChangeBrainUrl) {
+                Text(
+                    text = "Change Brain Server URL",
+                    color = c.accent,
+                    fontFamily = GoogleSansText,
+                    fontSize = 13.sp,
+                )
+            }
 
             TextButton(onClick = onSwitchToCompanion) {
                 Text(

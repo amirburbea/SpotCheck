@@ -81,25 +81,25 @@ export class GymBuilderComponent implements OnInit {
   private readonly newGymDialog = viewChild<ElementRef<HTMLDialogElement>>('newGymDialog');
   private readonly archiveGymDialog = viewChild<ElementRef<HTMLDialogElement>>('archiveGymDialog');
 
-  readonly catalog = EQUIPMENT_CATALOG;
-  readonly apiMode = this.api.mode;
+  private readonly catalog = EQUIPMENT_CATALOG;
+  private readonly apiMode = this.api.mode;
 
-  readonly gyms = signal<GymRecord[]>([]);
-  readonly selectedGymId = signal<string | null>(null);
-  readonly equipment = signal<GymEquipmentRecord[]>([]);
-  readonly statusFilter = signal<StatusFilter>('all');
-  readonly loading = signal<boolean>(false);
+  private readonly gyms = signal<GymRecord[]>([]);
+  private readonly selectedGymId = signal<string | null>(null);
+  private readonly equipment = signal<GymEquipmentRecord[]>([]);
+  private readonly statusFilter = signal<StatusFilter>('all');
+  private readonly loading = signal<boolean>(false);
 
-  readonly sortedGyms = computed(() =>
+  private readonly sortedGyms = computed(() =>
     [...this.gyms()].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })),
   );
 
-  readonly selectedGym = computed(() => {
+  private readonly selectedGym = computed(() => {
     const id = this.selectedGymId();
     return this.gyms().find((g) => g.gymId === id) ?? null;
   });
 
-  readonly filteredEquipment = computed(() => {
+  private readonly filteredEquipment = computed(() => {
     const filter = this.statusFilter();
     const list = this.equipment();
     const filtered = filter === 'all' ? list : list.filter((e) => e.status === filter);
@@ -108,50 +108,50 @@ export class GymBuilderComponent implements OnInit {
     );
   });
 
-  readonly availableCount = computed(
+  private readonly availableCount = computed(
     () => this.equipment().filter((e) => e.status === 'available').length,
   );
 
-  readonly outOfOrderCount = computed(
+  private readonly outOfOrderCount = computed(
     () => this.equipment().filter((e) => e.status === 'out_of_order').length,
   );
 
   // Signal Form: Quick-add equipment
-  readonly addEqModel = signal<AddEquipmentModel>({
+  private readonly addEqModel = signal<AddEquipmentModel>({
     equipmentType: 'squat_rack',
     label: '',
     quantity: 1,
     unit: 'lb',
     notes: '',
   });
-  readonly addEqForm = form(this.addEqModel, (f) => {
+  private readonly addEqForm = form(this.addEqModel, (f) => {
     min(f.quantity, 1);
     max(f.quantity, 50);
   });
 
   // Signal Form: Inline edit equipment
-  readonly editingEquipmentId = signal<string | null>(null);
-  readonly editEqModel = signal<EditEquipmentModel>({
+  private readonly editingEquipmentId = signal<string | null>(null);
+  private readonly editEqModel = signal<EditEquipmentModel>({
     equipmentType: 'squat_rack',
     label: '',
     quantity: 1,
     notes: '',
   });
-  readonly editEqForm = form(this.editEqModel, (f) => {
+  private readonly editEqForm = form(this.editEqModel, (f) => {
     required(f.label);
     min(f.quantity, 1);
     max(f.quantity, 50);
   });
 
   // Signal Form: Create New Gym modal
-  readonly newGymModel = signal<NewGymModel>({
+  private readonly newGymModel = signal<NewGymModel>({
     name: '',
     visibility: 'hub',
     wifiSsid: '',
     geofenceRadiusMeters: 150,
     notes: '',
   });
-  readonly newGymForm = form(this.newGymModel, (f) => {
+  private readonly newGymForm = form(this.newGymModel, (f) => {
     required(f.name);
     minLength(f.name, 2);
     min(f.geofenceRadiusMeters, 25);
@@ -162,7 +162,7 @@ export class GymBuilderComponent implements OnInit {
     await this.refreshGyms();
   }
 
-  async refreshGyms(): Promise<void> {
+  private async refreshGyms(): Promise<void> {
     this.loading.set(true);
     try {
       const list = await this.api.listGyms();
@@ -183,7 +183,7 @@ export class GymBuilderComponent implements OnInit {
     }
   }
 
-  async selectGym(gymId: string): Promise<void> {
+  private async selectGym(gymId: string): Promise<void> {
     this.selectedGymId.set(gymId);
     this.statusFilter.set('all');
     this.editingEquipmentId.set(null);
@@ -195,14 +195,14 @@ export class GymBuilderComponent implements OnInit {
     this.equipment.set(items);
   }
 
-  onAddEquipmentTypeSelected(slug: string): void {
+  private onAddEquipmentTypeSelected(slug: string): void {
     const match = this.catalog.find((c) => c.slug === slug);
     if (match) {
       this.addEqModel.update((m) => ({ ...m, unit: match.defaultUnit }));
     }
   }
 
-  async addEquipment(event: Event): Promise<void> {
+  private async addEquipment(event: Event): Promise<void> {
     event.preventDefault();
     const gym = this.selectedGym();
     if (!gym) return;
@@ -226,7 +226,7 @@ export class GymBuilderComponent implements OnInit {
     this.snackBar.open(`Added "${created.label}" to ${gym.name}`, 'Dismiss', { duration: 2500 });
   }
 
-  async toggleEquipmentStatus(item: GymEquipmentRecord): Promise<void> {
+  private async toggleEquipmentStatus(item: GymEquipmentRecord): Promise<void> {
     const nextStatus: EquipmentStatus =
       item.status === 'available' ? 'out_of_order' : 'available';
     await this.api.updateEquipmentStatus(item.gymId, item.equipmentId, nextStatus, item.notes);
@@ -237,7 +237,7 @@ export class GymBuilderComponent implements OnInit {
     this.snackBar.open(`${item.label} marked ${label}`, 'Dismiss', { duration: 2500 });
   }
 
-  startEditEquipment(item: GymEquipmentRecord): void {
+  private startEditEquipment(item: GymEquipmentRecord): void {
     this.editingEquipmentId.set(item.equipmentId);
     this.editEqModel.set({
       equipmentType: item.equipmentType,
@@ -247,11 +247,11 @@ export class GymBuilderComponent implements OnInit {
     });
   }
 
-  cancelEditEquipment(): void {
+  private cancelEditEquipment(): void {
     this.editingEquipmentId.set(null);
   }
 
-  async saveEditEquipment(event: Event, item: GymEquipmentRecord): Promise<void> {
+  private async saveEditEquipment(event: Event, item: GymEquipmentRecord): Promise<void> {
     event.preventDefault();
     const m = this.editEqModel();
     const label = m.label.trim() || this.equipmentDisplayName(m.equipmentType);
@@ -268,7 +268,7 @@ export class GymBuilderComponent implements OnInit {
     this.snackBar.open(`Updated "${updated.label}"`, 'Dismiss', { duration: 2500 });
   }
 
-  async deleteEquipment(item: GymEquipmentRecord): Promise<void> {
+  private async deleteEquipment(item: GymEquipmentRecord): Promise<void> {
     await this.api.deleteEquipment(item.gymId, item.equipmentId);
     this.equipment.update((list) => list.filter((e) => e.equipmentId !== item.equipmentId));
     if (this.editingEquipmentId() === item.equipmentId) {
@@ -277,7 +277,7 @@ export class GymBuilderComponent implements OnInit {
     this.snackBar.open(`Removed "${item.label}"`, 'Dismiss', { duration: 2500 });
   }
 
-  openNewGymModal(): void {
+  private openNewGymModal(): void {
     this.newGymModel.set({
       name: '',
       visibility: 'hub',
@@ -288,7 +288,7 @@ export class GymBuilderComponent implements OnInit {
     this.newGymDialog()?.nativeElement.showModal();
   }
 
-  closeNewGymModal(): void {
+  private closeNewGymModal(): void {
     const dlg = this.newGymDialog()?.nativeElement;
     if (dlg) {
       dlg.returnValue = '';
@@ -296,12 +296,12 @@ export class GymBuilderComponent implements OnInit {
     }
   }
 
-  openArchiveGymModal(): void {
+  private openArchiveGymModal(): void {
     if (!this.selectedGym()) return;
     this.archiveGymDialog()?.nativeElement.showModal();
   }
 
-  closeArchiveGymModal(): void {
+  private closeArchiveGymModal(): void {
     const dlg = this.archiveGymDialog()?.nativeElement;
     if (dlg) {
       dlg.returnValue = '';
@@ -309,7 +309,7 @@ export class GymBuilderComponent implements OnInit {
     }
   }
 
-  async confirmArchiveGym(): Promise<void> {
+  private async confirmArchiveGym(): Promise<void> {
     const gym = this.selectedGym();
     if (!gym) return;
 
@@ -330,7 +330,7 @@ export class GymBuilderComponent implements OnInit {
     });
   }
 
-  async submitNewGym(event: Event): Promise<void> {
+  private async submitNewGym(event: Event): Promise<void> {
     event.preventDefault();
     const m = this.newGymModel();
     const name = m.name.trim();
@@ -350,7 +350,7 @@ export class GymBuilderComponent implements OnInit {
     this.snackBar.open(`Created gym "${created.name}"`, 'Dismiss', { duration: 2500 });
   }
 
-  pinCurrentGps(): void {
+  private pinCurrentGps(): void {
     const gym = this.selectedGym();
     if (!gym) return;
     if (!('geolocation' in navigator)) {
@@ -377,7 +377,7 @@ export class GymBuilderComponent implements OnInit {
     );
   }
 
-  equipmentDisplayName(slug: string): string {
+  private equipmentDisplayName(slug: string): string {
     return this.catalog.find((c) => c.slug === slug)?.displayName ?? slug;
   }
 }

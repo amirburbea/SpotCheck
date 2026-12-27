@@ -54,18 +54,23 @@ import app.spotcheck.audio.AndroidAudioCueController
 import app.spotcheck.audio.AudioCueController
 import app.spotcheck.auth.AppAuthSessionManager
 import app.spotcheck.auth.AuthState
+import app.spotcheck.auth.OidcConfig
 import app.spotcheck.ble.BleCompanionPeripheral
 import app.spotcheck.ble.BleHubCentral
 import app.spotcheck.ble.BleSensorMode
 import app.spotcheck.ble.CompanionLinkState
 import app.spotcheck.companion.CompanionPosePipeline
 import app.spotcheck.display.RearDisplayController
+import app.spotcheck.net.AccountBootstrapResult
 import app.spotcheck.net.BrainClient
+import app.spotcheck.net.BrainHubClient
 import app.spotcheck.net.ConnectionState
+import app.spotcheck.net.HubAccountProfile
 import app.spotcheck.net.OkHttpBrainClient
 import app.spotcheck.pose.CameraXMediaPipePoseSource
 import app.spotcheck.pose.PoseSource
 import app.spotcheck.pose.SyntheticSquatPoseSource
+import app.spotcheck.ui.BrainSetupScreen
 import app.spotcheck.ui.CameraAlignmentScreen
 import app.spotcheck.ui.CompanionModeScreen
 import app.spotcheck.ui.CompletedSetSummary
@@ -97,6 +102,7 @@ class MainActivity : FragmentActivity() {
     private lateinit var modeStore: DeviceModeStore
     private lateinit var authManager: AppAuthSessionManager
     private lateinit var brainClient: BrainClient
+    private val hubClient = BrainHubClient()
     private lateinit var audioCues: AudioCueController
     private lateinit var rearDisplay: RearDisplayController
     private lateinit var bleHub: BleHubCentral
@@ -106,7 +112,12 @@ class MainActivity : FragmentActivity() {
     private var appMode by mutableStateOf(AppMode.UNSET)
     private var themePref by mutableStateOf(ThemePreference.SYSTEM)
     private var spotterStep by mutableStateOf(SpotterStep.LOBBY)
+    private var brainConfigured by mutableStateOf(false)
+    private var brainBaseUrl by mutableStateOf(SharedPrefsDeviceModeStore.DEFAULT_BRAIN_BASE_URL)
     private var brainWsUrl by mutableStateOf(SharedPrefsDeviceModeStore.DEFAULT_BRAIN_WS_URL)
+    private var brainSetupConnecting by mutableStateOf(false)
+    private var brainSetupError by mutableStateOf<String?>(null)
+    private var hubProfile by mutableStateOf<HubAccountProfile?>(null)
     private var activeWebRoute by mutableStateOf<EmbeddedWebRoute?>(null)
     private var poseSource by mutableStateOf<PoseSource?>(null)
     private var latestCompanionFrame by mutableStateOf<app.spotcheck.protocol.PoseFrame?>(null)
@@ -121,7 +132,7 @@ class MainActivity : FragmentActivity() {
     private var tempC by mutableFloatStateOf(30f)
 
     // CUJ workout session state
-    private val availableGyms = listOf("One Rincon Gym", "Home Gym")
+    private var availableGyms by mutableStateOf(listOf("One Rincon Gym", "Home Gym"))
     private var selectedGymName by mutableStateOf("One Rincon Gym")
     private var workoutExercises by mutableStateOf(DefaultAlphaExercises)
     private var currentExerciseIndex by mutableIntStateOf(0)
@@ -169,9 +180,12 @@ class MainActivity : FragmentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         modeStore = SharedPrefsDeviceModeStore(this)
+        brainConfigured = modeStore.hasConfiguredBrainUrl()
+        brainBaseUrl = modeStore.getBrainBaseUrl()
         brainWsUrl = modeStore.getBrainWsUrl()
         themePref = modeStore.getThemePreference()
-        authManager = AppAuthSessionManager(this)
+        val initialOidc = modeStore.getCachedOidcConfig() ?: OidcConfig()
+        authManager = AppAuthSessionManager(this, initialConfig = initialOidc)
         brainClient = OkHttpBrainClient(authManager, lifecycleScope)
         audioCues = AndroidAudioCueController(this)
         rearDisplay = RearDisplayController(this, lifecycleScope)
@@ -241,8 +255,8 @@ class MainActivity : FragmentActivity() {
             val offerBiometricSave by authManager.offerBiometricSave.collectAsState()
             var autoUnlockPrompted by remember { mutableStateOf(false) }
 
-            LaunchedEffect(appMode, authState, spotterStep) {
-                if (appMode == AppMode.SPOTTER) {
+            LaunchedEffect(appMode, brainConfigured, authState, spotterStep) {
+                if (appMode == AppMode.SPOTTER && brainConfigured) {
                     if (authState is AuthState.LockedVault && !autoUnlockPrompted) {
                         autoUnlockPrompted = true
                         authManager.unlockWithBiometrics(this@MainActivity) { block ->
@@ -262,6 +276,13 @@ class MainActivity : FragmentActivity() {
                             bleHub.setAllCompanionsMode(BleSensorMode.IDLE, 0)
                         }
                     }
+                }
+            }
+
+            // Hub Bootstrap: fetch real profile + gyms immediately after sign-in
+            LaunchedEffect(appMode, brainConfigured, authState, brainBaseUrl) {
+                if (appMode == AppMode.SPOTTER && brainConfigured && authState is AuthState.SignedIn) {
+                    bootstrapHubAfterSignIn()
                 }
             }
 
@@ -306,8 +327,17 @@ class MainActivity : FragmentActivity() {
 
             if (appMode == AppMode.UNSET) {
                 ModePickerScreen(onSelectMode = { chosen -> activateMode(chosen, persist = true) })
+            } else if (appMode == AppMode.SPOTTER && !brainConfigured) {
+                BrainSetupScreen(
+                    initialUrl = brainBaseUrl,
+                    isConnecting = brainSetupConnecting,
+                    errorMessage = brainSetupError,
+                    onConnect = { url -> connectAndConfigureBrain(url) },
+                    onSwitchToCompanion = { activateMode(AppMode.COMPANION, persist = true) },
+                )
             } else if (appMode == AppMode.SPOTTER && authState !is AuthState.SignedIn) {
                 SignInScreen(
+                    brainBaseUrl = brainBaseUrl,
                     authState = authState,
                     isOidcConfigured = authManager.config.isConfigured,
                     onSignInWithOidc = {
@@ -324,6 +354,10 @@ class MainActivity : FragmentActivity() {
                         authManager.unlockWithBiometrics(this@MainActivity) { block ->
                             lifecycleScope.launch { block() }
                         }
+                    },
+                    onChangeBrainUrl = {
+                        brainSetupError = null
+                        brainConfigured = false
                     },
                     onSwitchToCompanion = { activateMode(AppMode.COMPANION, persist = true) },
                 )
@@ -351,7 +385,7 @@ class MainActivity : FragmentActivity() {
                                 )
                                 if (appMode == AppMode.SPOTTER && authState is AuthState.SignedIn) {
                                     Text(
-                                        text = (authState as AuthState.SignedIn).displayName,
+                                        text = hubProfile?.displayName ?: (authState as AuthState.SignedIn).displayName,
                                         color = palette.muted,
                                         fontFamily = GoogleSansText,
                                         fontSize = 12.sp,
@@ -554,15 +588,17 @@ class MainActivity : FragmentActivity() {
                                         activeWebRoute = EmbeddedWebRoute("Profile & Goals", "/profile")
                                     },
                                 )
-                                NavigationDrawerItem(
-                                    label = { Text("Hub Admin", fontFamily = GoogleSansText) },
-                                    selected = false,
-                                    colors = itemColors,
-                                    onClick = {
-                                        uiScope.launch { drawerState.close() }
-                                        activeWebRoute = EmbeddedWebRoute("Hub Admin", "/admin")
-                                    },
-                                )
+                                if (hubProfile == null || hubProfile!!.isAdminOrOwner) {
+                                    NavigationDrawerItem(
+                                        label = { Text("Hub Admin", fontFamily = GoogleSansText) },
+                                        selected = false,
+                                        colors = itemColors,
+                                        onClick = {
+                                            uiScope.launch { drawerState.close() }
+                                            activeWebRoute = EmbeddedWebRoute("Hub Admin", "/admin")
+                                        },
+                                    )
+                                }
 
                                 HorizontalDivider(
                                     color = palette.border,
@@ -600,12 +636,17 @@ class MainActivity : FragmentActivity() {
                             if (webRoute != null) {
                                 EmbeddedWebScreen(
                                     title = webRoute.title,
-                                    baseUrl = deriveHttpBaseUrl(brainWsUrl),
+                                    baseUrl = brainBaseUrl,
                                     path = webRoute.path,
-                                    oidcIdentity = (authState as? AuthState.SignedIn)?.displayName ?: "Athlete",
+                                    oidcIdentity = hubProfile?.oidcIdentity
+                                        ?: (authState as? AuthState.SignedIn)?.displayName
+                                        ?: "Athlete",
                                     themePreference = themePref,
                                     getAccessToken = { authManager.getAccessToken() },
-                                    onClose = { activeWebRoute = null },
+                                    onClose = {
+                                        activeWebRoute = null
+                                        lifecycleScope.launch { bootstrapHubAfterSignIn() }
+                                    },
                                 )
                             } else {
                             val activeSource = poseSource
@@ -861,7 +902,7 @@ class MainActivity : FragmentActivity() {
             }
 
             if (showBrainUrlDialog) {
-                var draftUrl by remember { mutableStateOf(brainWsUrl) }
+                var draftUrl by remember { mutableStateOf(brainBaseUrl) }
                 AlertDialog(
                     onDismissRequest = { showBrainUrlDialog = false },
                     title = { Text("Brain Server URL", fontFamily = GoogleSansDisplay) },
@@ -870,17 +911,16 @@ class MainActivity : FragmentActivity() {
                             value = draftUrl,
                             onValueChange = { draftUrl = it },
                             singleLine = true,
-                            label = { Text("wss:// or ws:// URL", fontFamily = GoogleSansText) },
+                            label = { Text("https:// or http:// URL", fontFamily = GoogleSansText) },
                         )
                     },
                     confirmButton = {
                         TextButton(
                             onClick = {
-                                brainWsUrl = draftUrl.trim()
-                                modeStore.setBrainWsUrl(brainWsUrl)
                                 showBrainUrlDialog = false
+                                connectAndConfigureBrain(draftUrl)
                             },
-                        ) { Text("Save", fontFamily = GoogleSansText) }
+                        ) { Text("Connect & Save", fontFamily = GoogleSansText) }
                     },
                     dismissButton = {
                         TextButton(onClick = { showBrainUrlDialog = false }) {
@@ -959,20 +999,52 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun deriveHttpBaseUrl(wsUrl: String): String {
-        val trimmed = wsUrl.trim()
-        val http = when {
-            trimmed.startsWith("wss://", ignoreCase = true) -> "https://" + trimmed.substring(6)
-            trimmed.startsWith("ws://", ignoreCase = true) -> "http://" + trimmed.substring(5)
-            else -> trimmed
+    private fun connectAndConfigureBrain(rawUrl: String) {
+        brainSetupConnecting = true
+        brainSetupError = null
+        lifecycleScope.launch {
+            val result = hubClient.fetchAuthConfig(rawUrl)
+            brainSetupConnecting = false
+            result.onSuccess { discovery ->
+                brainBaseUrl = discovery.baseUrl
+                brainWsUrl = discovery.wsUrl
+                modeStore.setBrainUrl(discovery.baseUrl)
+                discovery.oidcConfig?.let { oidc ->
+                    modeStore.setCachedOidcConfig(oidc)
+                    authManager.updateConfig(oidc)
+                }
+                brainConfigured = true
+            }.onFailure { err ->
+                brainSetupError = err.message ?: "Could not connect to SpotCheck Brain."
+            }
         }
-        val uri = android.net.Uri.parse(http)
-        return buildString {
-            append(uri.scheme ?: "http")
-            append("://")
-            append(uri.host ?: "127.0.0.1")
-            if (uri.port != -1) {
-                append(":${uri.port}")
+    }
+
+    private suspend fun bootstrapHubAfterSignIn() {
+        val token = runCatching { authManager.getAccessToken() }.getOrNull() ?: return
+        when (val res = hubClient.fetchAccountMe(brainBaseUrl, token)) {
+            is AccountBootstrapResult.AccessDenied -> {
+                hubProfile = null
+                activeWebRoute = EmbeddedWebRoute("Join SpotCheck Hub", "/enroll")
+            }
+            is AccountBootstrapResult.Enrolled -> {
+                val profile = res.profile
+                hubProfile = profile
+                selectedDurationMin = profile.defaultDurationMin
+                workoutExercises = workoutExercises.map { ex ->
+                    if (ex.equipment.contains("Kettlebell", ignoreCase = true)) ex
+                    else ex.copy(weightUnit = profile.defaultWeightUnit)
+                }
+                val gyms = hubClient.fetchGyms(brainBaseUrl, token)
+                if (gyms.isNotEmpty()) {
+                    availableGyms = gyms.map { it.name }
+                    if (selectedGymName !in availableGyms) {
+                        selectedGymName = availableGyms.first()
+                    }
+                }
+            }
+            is AccountBootstrapResult.Unreachable -> {
+                // Keep local defaults if Postgres/API is offline
             }
         }
     }

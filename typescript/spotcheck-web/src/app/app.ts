@@ -34,27 +34,27 @@ export class App implements OnInit {
   private readonly bridge = inject(NativeBridgeService, { optional: true });
   private readonly router = inject(Router);
 
-  readonly isEmbedded = this.bridge !== null;
-  readonly colorScheme = signal<ColorSchemePref>('system');
-  readonly profile = this.accountApi.currentProfile;
-  readonly isOidcConfigured = this.oidc.isOidcConfigured;
-  readonly isOidcSignedIn = this.oidc.isSignedIn;
+  private readonly isEmbedded = this.bridge !== null;
+  private readonly colorScheme = signal<ColorSchemePref>('system');
+  private readonly profile = this.accountApi.currentProfile;
+  private readonly isOidcConfigured = this.oidc.isOidcConfigured;
+  private readonly isOidcSignedIn = this.oidc.isSignedIn;
 
-  readonly displayName = computed(() => {
+  private readonly displayName = computed(() => {
     const p = this.profile();
     return p?.preferredName?.trim() || p?.oidcIdentity || 'Athlete';
   });
 
-  readonly oidcIdentity = computed(() => this.profile()?.oidcIdentity ?? '');
+  private readonly oidcIdentity = computed(() => this.profile()?.oidcIdentity ?? '');
 
-  readonly avatarUrl = computed(() => this.profile()?.avatarUrl || null);
+  private readonly avatarUrl = computed(() => this.profile()?.avatarUrl || null);
 
-  readonly avatarInitial = computed(() => {
+  private readonly avatarInitial = computed(() => {
     const label = this.displayName().trim();
     return label.length > 0 ? label[0].toUpperCase() : 'A';
   });
 
-  readonly isAdminOrOwner = computed(() => {
+  private readonly isAdminOrOwner = computed(() => {
     const role = this.profile()?.role;
     return role === 'owner' || role === 'admin';
   });
@@ -77,13 +77,13 @@ export class App implements OnInit {
     }
   }
 
-  async signOutOidc(): Promise<void> {
+  private async signOutOidc(): Promise<void> {
     await this.oidc.signOut();
     this.accountApi.currentProfile.set(null);
     await this.router.navigateByUrl('/login', { replaceUrl: true });
   }
 
-  setColorScheme(pref: ColorSchemePref): void {
+  private setColorScheme(pref: ColorSchemePref): void {
     this.colorScheme.set(pref);
     document.documentElement.style.colorScheme = pref === 'system' ? 'light dark' : pref;
     try {
@@ -93,7 +93,7 @@ export class App implements OnInit {
     }
   }
 
-  colorSchemeIcon(): string {
+  private colorSchemeIcon(): string {
     switch (this.colorScheme()) {
       case 'light':
         return 'light_mode';
@@ -104,7 +104,7 @@ export class App implements OnInit {
     }
   }
 
-  colorSchemeLabel(): string {
+  private colorSchemeLabel(): string {
     switch (this.colorScheme()) {
       case 'light':
         return 'Light';

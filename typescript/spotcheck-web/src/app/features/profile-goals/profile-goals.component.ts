@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormField, form, max, min } from '@angular/forms/signals';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -11,6 +11,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { AccountApiService } from '../../core/account-api.service';
+import { WebOidcAuthService } from '../../core/web-oidc-auth.service';
 import {
   CoachingTone,
   CueVerbosity,
@@ -63,19 +64,24 @@ interface ProfileFormModel {
 })
 export class ProfileGoalsComponent implements OnInit {
   private readonly api = inject(AccountApiService);
+  private readonly oidc = inject(WebOidcAuthService);
   private readonly snackBar = inject(MatSnackBar);
 
-  readonly apiMode = this.api.mode;
-  readonly modalityOptions = MODALITY_OPTIONS;
-  readonly mobilityOptions = MOBILITY_TAG_OPTIONS;
+  private readonly apiMode = this.api.mode;
+  private readonly modalityOptions = MODALITY_OPTIONS;
+  private readonly mobilityOptions = MOBILITY_TAG_OPTIONS;
 
-  readonly oidcIdentity = signal<string>('athlete@example.com');
-  readonly modalities = signal<string[]>(defaultUserPreferences().modalities);
-  readonly mobilityTags = signal<string[]>(defaultUserPreferences().mobilityTags);
-  readonly saving = signal<boolean>(false);
+  private readonly oidcIdentity = computed<string>(
+    () => this.api.currentProfile()?.oidcIdentity ?? this.oidc.oidcIdentity() ?? '',
+  );
+  private readonly modalities = signal<string[]>(defaultUserPreferences().modalities);
+  private readonly mobilityTags = signal<string[]>(defaultUserPreferences().mobilityTags);
+  private readonly saving = signal<boolean>(false);
 
-  readonly profileModel = signal<ProfileFormModel>(this.toFormModel('', defaultUserPreferences()));
-  readonly profileForm = form(this.profileModel, (f) => {
+  private readonly profileModel = signal<ProfileFormModel>(
+    this.toFormModel('', defaultUserPreferences()),
+  );
+  private readonly profileForm = form(this.profileModel, (f) => {
     min(f.daysPerWeek, 1);
     max(f.daysPerWeek, 7);
     min(f.strength, 1);
@@ -90,7 +96,7 @@ export class ProfileGoalsComponent implements OnInit {
     max(f.mobilityLongevity, 5);
   });
 
-  readonly durationOptions: readonly { value: number | null; label: string }[] = [
+  private readonly durationOptions: readonly { value: number | null; label: string }[] = [
     { value: 30, label: '30 min' },
     { value: 45, label: '45 min' },
     { value: 60, label: '60 min' },
@@ -99,26 +105,26 @@ export class ProfileGoalsComponent implements OnInit {
     { value: null, label: 'Open (no timer pressure)' },
   ];
 
-  readonly splitOptions: readonly { value: WorkoutSplit; label: string }[] = [
+  private readonly splitOptions: readonly { value: WorkoutSplit; label: string }[] = [
     { value: 'full_body', label: 'Full Body' },
     { value: 'upper_lower', label: 'Upper / Lower' },
     { value: 'ppl', label: 'Push / Pull / Legs' },
     { value: 'circuit', label: 'Circuit / Conditioning' },
   ];
 
-  readonly toneOptions: readonly { value: CoachingTone; label: string }[] = [
+  private readonly toneOptions: readonly { value: CoachingTone; label: string }[] = [
     { value: 'concise', label: 'Concise (short cues only)' },
     { value: 'encouraging', label: 'Encouraging (supportive coach)' },
     { value: 'analytical', label: 'Analytical (metrics & tempo)' },
   ];
 
-  readonly verbosityOptions: readonly { value: CueVerbosity; label: string }[] = [
+  private readonly verbosityOptions: readonly { value: CueVerbosity; label: string }[] = [
     { value: 'minimal', label: 'Minimal' },
     { value: 'normal', label: 'Normal' },
     { value: 'detailed', label: 'Detailed' },
   ];
 
-  readonly restStyleOptions: readonly { value: RestTimerStyle; label: string }[] = [
+  private readonly restStyleOptions: readonly { value: RestTimerStyle; label: string }[] = [
     { value: 'adaptive', label: 'Adaptive (Coach-led)' },
     { value: 'strict', label: 'Strict countdown' },
     { value: 'relaxed', label: 'Relaxed (no reminders)' },
@@ -126,13 +132,16 @@ export class ProfileGoalsComponent implements OnInit {
 
   async ngOnInit(): Promise<void> {
     const profile = await this.api.getProfile();
-    this.oidcIdentity.set(profile.oidcIdentity);
     this.modalities.set(profile.preferences.modalities);
     this.mobilityTags.set(profile.preferences.mobilityTags);
     this.profileModel.set(this.toFormModel(profile.preferredName ?? '', profile.preferences));
   }
 
-  onChipToggle(list: 'modalities' | 'mobilityTags', id: string, event: MatChipSelectionChange): void {
+  private onChipToggle(
+    list: 'modalities' | 'mobilityTags',
+    id: string,
+    event: MatChipSelectionChange,
+  ): void {
     if (!event.isUserInput) return;
     const target = list === 'modalities' ? this.modalities : this.mobilityTags;
     target.update((cur) => {
@@ -143,11 +152,11 @@ export class ProfileGoalsComponent implements OnInit {
     });
   }
 
-  hasValue(list: 'modalities' | 'mobilityTags', id: string): boolean {
+  private hasValue(list: 'modalities' | 'mobilityTags', id: string): boolean {
     return (list === 'modalities' ? this.modalities() : this.mobilityTags()).includes(id);
   }
 
-  async save(): Promise<void> {
+  private async save(): Promise<void> {
     this.saving.set(true);
     try {
       const m = this.profileModel();

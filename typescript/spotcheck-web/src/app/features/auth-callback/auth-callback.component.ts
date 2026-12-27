@@ -58,7 +58,7 @@ export class AuthCallbackComponent implements OnInit {
   private readonly accountApi = inject(AccountApiService);
   private readonly router = inject(Router);
 
-  readonly error = signal<string | null>(null);
+  private readonly error = signal<string | null>(null);
 
   async ngOnInit(): Promise<void> {
     const ok = await this.oidc.completeSignInCallback();

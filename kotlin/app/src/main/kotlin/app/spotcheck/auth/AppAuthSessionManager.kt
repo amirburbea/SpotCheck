@@ -56,9 +56,12 @@ sealed interface AuthState {
  */
 class AppAuthSessionManager(
     context: Context,
-    val config: OidcConfig = OidcConfig(),
+    initialConfig: OidcConfig = OidcConfig(),
     private val vault: BiometricTokenVault = BiometricTokenVault(context),
 ) : AuthTokenProvider {
+
+    var config: OidcConfig = initialConfig
+        private set
 
     private val authService = AuthorizationService(context)
     private val tokenMutex = Mutex()
@@ -74,6 +77,16 @@ class AppAuthSessionManager(
         if (vault.hasSavedRefreshToken() && config.isConfigured) AuthState.LockedVault else AuthState.SignedOut,
     )
     val state: StateFlow<AuthState> = _state.asStateFlow()
+
+    fun updateConfig(newConfig: OidcConfig) {
+        if (config.authority != newConfig.authority) {
+            serviceConfig = null
+        }
+        config = newConfig
+        if (_state.value is AuthState.SignedOut && vault.hasSavedRefreshToken() && config.isConfigured) {
+            _state.value = AuthState.LockedVault
+        }
+    }
 
     private val _offerBiometricSave = MutableStateFlow(false)
     val offerBiometricSave: StateFlow<Boolean> = _offerBiometricSave.asStateFlow()

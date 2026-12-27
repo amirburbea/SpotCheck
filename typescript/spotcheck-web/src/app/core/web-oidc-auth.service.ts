@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, WritableSignal, inject, signal } from '@angular/core';
 import { User, UserManager, WebStorageStateStore } from 'oidc-client-ts';
 import { LocalAuthTokenService } from './auth-token.service';
 import { NativeBridgeService } from './native-bridge.service';
@@ -28,14 +28,16 @@ export class WebOidcAuthService {
   private userManager: UserManager | null = null;
   private initPromise: Promise<void> | null = null;
 
-  readonly isEmbeddedInNative = this.bridge !== null;
-  readonly isOidcConfigured = signal<boolean>(false);
-  readonly isSignedIn = signal<boolean>(false);
-  readonly oidcIdentity = signal<string | null>(null);
-  readonly oidcDisplayName = signal<string | null>(null);
-  readonly oidcPictureUrl = signal<string | null>(null);
-  readonly nativeColorScheme = signal<'system' | 'light' | 'dark' | null>(null);
-  readonly authError = signal<string | null>(null);
+  readonly isEmbeddedInNative: boolean = this.bridge !== null;
+  readonly isOidcConfigured: WritableSignal<boolean> = signal<boolean>(false);
+  readonly isSignedIn: WritableSignal<boolean> = signal<boolean>(false);
+  readonly oidcIdentity: WritableSignal<string | null> = signal<string | null>(null);
+  readonly oidcDisplayName: WritableSignal<string | null> = signal<string | null>(null);
+  readonly oidcPictureUrl: WritableSignal<string | null> = signal<string | null>(null);
+  readonly nativeColorScheme: WritableSignal<'system' | 'light' | 'dark' | null> = signal<
+    'system' | 'light' | 'dark' | null
+  >(null);
+  readonly authError: WritableSignal<string | null> = signal<string | null>(null);
 
   init(): Promise<void> {
     if (!this.initPromise) {

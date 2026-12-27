@@ -1,5 +1,5 @@
 import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, WritableSignal, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { LocalAuthTokenService } from './auth-token.service';
 import { AccountProfile, UserPreferences, defaultUserPreferences } from './account.models';
@@ -14,9 +14,9 @@ export class AccountApiService {
   private readonly auth = inject(LocalAuthTokenService);
   private readonly oidc = inject(WebOidcAuthService);
 
-  readonly mode = signal<ApiConnectionMode>('live');
-  readonly currentProfile = signal<AccountProfile | null>(null);
-  readonly accessDenied = signal<boolean>(false);
+  readonly mode: WritableSignal<ApiConnectionMode> = signal<ApiConnectionMode>('live');
+  readonly currentProfile: WritableSignal<AccountProfile | null> = signal<AccountProfile | null>(null);
+  readonly accessDenied: WritableSignal<boolean> = signal<boolean>(false);
 
   private headers(): HttpHeaders {
     const token = this.auth.getBearerToken();

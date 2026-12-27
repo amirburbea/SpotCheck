@@ -31,6 +31,10 @@ public sealed class OidcProviderOptions
     public string Authority { get; set; } = string.Empty;
     public string Issuer { get; set; } = string.Empty;
     public string Audience { get; set; } = string.Empty;
+    public string? ClientId { get; set; }
+    public string? Scope { get; set; }
+    public string? MobileRedirectUri { get; set; }
+    public string? WebRedirectUri { get; set; }
     public OidcPermissionOptions Permissions { get; set; } = new();
 }
 
@@ -39,6 +43,15 @@ public sealed class OidcPermissionOptions
     public string? DelegatedScope { get; set; }
     public string? AppRole { get; set; }
 }
+
+public sealed record PublicOidcProviderConfig(
+    string Scheme,
+    string Authority,
+    string Issuer,
+    string ClientId,
+    string Scope,
+    string MobileRedirectUri,
+    string WebRedirectUri);
 
 public sealed record AuthenticatedCaller(
     Guid AccountId,

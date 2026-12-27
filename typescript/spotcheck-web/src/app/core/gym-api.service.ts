@@ -1,5 +1,5 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, WritableSignal, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { LocalAuthTokenService } from './auth-token.service';
 import {
@@ -22,7 +22,7 @@ export class GymApiService {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(LocalAuthTokenService);
 
-  readonly mode = signal<ApiConnectionMode>('live');
+  readonly mode: WritableSignal<ApiConnectionMode> = signal<ApiConnectionMode>('live');
 
   private readonly previewGyms: GymRecord[] = [
     {

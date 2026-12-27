@@ -83,8 +83,8 @@ export class SignInComponent implements OnInit {
   private readonly oidc = inject(WebOidcAuthService);
   private readonly router = inject(Router);
 
-  readonly isConfigured = this.oidc.isOidcConfigured;
-  readonly authError = this.oidc.authError;
+  private readonly isConfigured = this.oidc.isOidcConfigured;
+  private readonly authError = this.oidc.authError;
 
   async ngOnInit(): Promise<void> {
     await this.oidc.init();
@@ -93,7 +93,7 @@ export class SignInComponent implements OnInit {
     }
   }
 
-  async signIn(): Promise<void> {
+  private async signIn(): Promise<void> {
     await this.oidc.signIn();
   }
 }

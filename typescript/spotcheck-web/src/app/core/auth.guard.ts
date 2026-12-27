@@ -2,7 +2,7 @@ import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { WebOidcAuthService } from './web-oidc-auth.service';
 
-export const RETURN_URL_KEY = 'spotcheck_web_return_url';
+export const RETURN_URL_KEY: string = 'spotcheck_web_return_url';
 
 export const authGuard: CanActivateFn = async (_route, state) => {
   const oidc = inject(WebOidcAuthService);

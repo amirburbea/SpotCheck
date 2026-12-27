@@ -125,17 +125,17 @@ export class EnrollComponent {
   private readonly oidc = inject(WebOidcAuthService);
   private readonly router = inject(Router);
 
-  readonly identity = this.oidc.oidcIdentity;
-  readonly submitting = signal<boolean>(false);
-  readonly error = signal<string | null>(null);
+  private readonly identity = this.oidc.oidcIdentity;
+  private readonly submitting = signal<boolean>(false);
+  private readonly error = signal<string | null>(null);
 
-  readonly inviteModel = signal({ code: '' });
-  readonly inviteForm = form(this.inviteModel, (f) => {
+  private readonly inviteModel = signal({ code: '' });
+  private readonly inviteForm = form(this.inviteModel, (f) => {
     required(f.code);
     minLength(f.code, 8);
   });
 
-  async redeem(event: Event): Promise<void> {
+  private async redeem(event: Event): Promise<void> {
     event.preventDefault();
     const code = this.inviteModel().code.trim();
     if (!code) return;
@@ -158,7 +158,7 @@ export class EnrollComponent {
     }
   }
 
-  async signOut(): Promise<void> {
+  private async signOut(): Promise<void> {
     await this.oidc.signOut();
     this.accountApi.accessDenied.set(false);
     this.accountApi.currentProfile.set(null);

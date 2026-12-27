@@ -1,11 +1,12 @@
-import { Injectable, InjectionToken, signal } from '@angular/core';
+import { Injectable, InjectionToken, Signal, signal } from '@angular/core';
 
 export interface AuthTokenProvider {
   getBearerToken(): string | null;
   setBearerToken(token: string | null): void;
 }
 
-export const AUTH_TOKEN_PROVIDER = new InjectionToken<AuthTokenProvider>('AUTH_TOKEN_PROVIDER');
+export const AUTH_TOKEN_PROVIDER: InjectionToken<AuthTokenProvider> =
+  new InjectionToken<AuthTokenProvider>('AUTH_TOKEN_PROVIDER');
 
 /**
  * In-memory bearer token holder populated by WebOidcAuthService after OIDC PKCE sign-in.
@@ -14,7 +15,7 @@ export const AUTH_TOKEN_PROVIDER = new InjectionToken<AuthTokenProvider>('AUTH_T
 export class LocalAuthTokenService implements AuthTokenProvider {
   private readonly token = signal<string | null>(null);
 
-  readonly bearerToken = this.token.asReadonly();
+  readonly bearerToken: Signal<string | null> = this.token.asReadonly();
 
   getBearerToken(): string | null {
     return this.token();

@@ -309,20 +309,20 @@ export class HubAdminComponent implements OnInit {
   private readonly api = inject(HubAdminApiService);
   private readonly snackBar = inject(MatSnackBar);
 
-  readonly apiMode = this.api.mode;
-  readonly invites = signal<HubInvite[]>([]);
-  readonly members = signal<HubMember[]>([]);
-  readonly creating = signal<boolean>(false);
+  private readonly apiMode = this.api.mode;
+  private readonly invites = signal<HubInvite[]>([]);
+  private readonly members = signal<HubMember[]>([]);
+  private readonly creating = signal<boolean>(false);
 
-  readonly expiryOptions = [
+  private readonly expiryOptions = [
     { hours: 6, label: '6 hours' },
     { hours: 24, label: '24 hours' },
     { hours: 72, label: '3 days' },
     { hours: 168, label: '7 days' },
   ] as const;
 
-  readonly inviteModel = signal({ expiresInHours: 24 });
-  readonly inviteForm = form(this.inviteModel);
+  private readonly inviteModel = signal({ expiresInHours: 24 });
+  private readonly inviteForm = form(this.inviteModel);
 
   async ngOnInit(): Promise<void> {
     const [invites, members] = await Promise.all([this.api.listInvites(), this.api.listMembers()]);
@@ -330,7 +330,7 @@ export class HubAdminComponent implements OnInit {
     this.members.set(members);
   }
 
-  async createInvite(event: Event): Promise<void> {
+  private async createInvite(event: Event): Promise<void> {
     event.preventDefault();
     this.creating.set(true);
     try {
@@ -342,7 +342,7 @@ export class HubAdminComponent implements OnInit {
     }
   }
 
-  async copyCode(code: string): Promise<void> {
+  private async copyCode(code: string): Promise<void> {
     try {
       await navigator.clipboard?.writeText(code);
       this.snackBar.open(`Copied invite code ${code}`, 'Dismiss', { duration: 2500 });
@@ -351,7 +351,7 @@ export class HubAdminComponent implements OnInit {
     }
   }
 
-  async setRole(member: HubMember, role: Exclude<AccountRole, 'owner'>): Promise<void> {
+  private async setRole(member: HubMember, role: Exclude<AccountRole, 'owner'>): Promise<void> {
     const updated = await this.api.updateMemberRole(member.accountId, role);
     this.members.update((list) =>
       list.map((m) => (m.accountId === member.accountId ? updated : m)),
@@ -363,7 +363,7 @@ export class HubAdminComponent implements OnInit {
     );
   }
 
-  isExpired(iso: string): boolean {
+  private isExpired(iso: string): boolean {
     return Date.parse(iso) <= Date.now();
   }
 }
