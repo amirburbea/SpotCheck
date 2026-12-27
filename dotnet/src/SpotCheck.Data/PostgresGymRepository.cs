@@ -62,6 +62,7 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
 
     public async Task<bool> PinGymLocationAsync(
         Guid gymId,
+        Guid callerAccountId,
         double latitude,
         double longitude,
         int? geofenceRadiusMeters,
@@ -70,13 +71,16 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
         await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
         await using NpgsqlCommand cmd = new("""
             UPDATE gym
-            SET latitude = $2,
-                longitude = $3,
-                geofence_radius_m = COALESCE($4, geofence_radius_m)
-            WHERE gym_id = $1;
+            SET latitude = $3,
+                longitude = $4,
+                geofence_radius_m = COALESCE($5, geofence_radius_m)
+            WHERE gym_id = $1
+              AND archived_at IS NULL
+              AND (visibility = 'hub' OR created_by_account_id = $2);
             """, conn);
 
         cmd.Parameters.AddWithValue(gymId);
+        cmd.Parameters.AddWithValue(callerAccountId);
         cmd.Parameters.AddWithValue(latitude);
         cmd.Parameters.AddWithValue(longitude);
         cmd.Parameters.AddWithValue((object?)geofenceRadiusMeters ?? DBNull.Value);
@@ -84,15 +88,18 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
         return await cmd.ExecuteNonQueryAsync(ct) > 0;
     }
 
-    public async Task<bool> ArchiveGymAsync(Guid gymId, CancellationToken ct = default)
+    public async Task<bool> ArchiveGymAsync(Guid gymId, Guid callerAccountId, CancellationToken ct = default)
     {
         await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
         await using NpgsqlCommand cmd = new("""
             UPDATE gym
             SET archived_at = now()
-            WHERE gym_id = $1 AND archived_at IS NULL;
+            WHERE gym_id = $1
+              AND archived_at IS NULL
+              AND created_by_account_id = $2;
             """, conn);
         cmd.Parameters.AddWithValue(gymId);
+        cmd.Parameters.AddWithValue(callerAccountId);
         return await cmd.ExecuteNonQueryAsync(ct) > 0;
     }
 
@@ -141,16 +148,23 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
         return null;
     }
 
-    public async Task<IReadOnlyList<GymEquipmentRecord>> ListEquipmentAsync(Guid gymId, CancellationToken ct = default)
+    public async Task<IReadOnlyList<GymEquipmentRecord>> ListEquipmentAsync(
+        Guid gymId,
+        Guid callerAccountId,
+        CancellationToken ct = default)
     {
         await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
         await using NpgsqlCommand cmd = new("""
-            SELECT equipment_id, gym_id, equipment_type, label, quantity, status, notes, updated_by_account_id
-            FROM gym_equipment
-            WHERE gym_id = $1
-            ORDER BY equipment_type, label;
+            SELECT ge.equipment_id, ge.gym_id, ge.equipment_type, ge.label, ge.quantity, ge.status, ge.notes, ge.updated_by_account_id
+            FROM gym_equipment ge
+            JOIN gym g ON g.gym_id = ge.gym_id
+            WHERE ge.gym_id = $1
+              AND g.archived_at IS NULL
+              AND (g.visibility = 'hub' OR g.created_by_account_id = $2)
+            ORDER BY ge.equipment_type, ge.label;
             """, conn);
         cmd.Parameters.AddWithValue(gymId);
+        cmd.Parameters.AddWithValue(callerAccountId);
 
         List<GymEquipmentRecord> items = [];
         await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct);
@@ -162,7 +176,7 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
         return items;
     }
 
-    public async Task<GymEquipmentRecord> AddEquipmentAsync(
+    public async Task<GymEquipmentRecord?> AddEquipmentAsync(
         Guid gymId,
         string equipmentType,
         string label,
@@ -172,6 +186,22 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
         CancellationToken ct = default)
     {
         await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+
+        // Verify caller can write to this gym (shared hub or private owner)
+        await using (NpgsqlCommand authCheck = new("""
+            SELECT 1 FROM gym
+            WHERE gym_id = $1
+              AND archived_at IS NULL
+              AND (visibility = 'hub' OR created_by_account_id = $2);
+            """, conn))
+        {
+            authCheck.Parameters.AddWithValue(gymId);
+            authCheck.Parameters.AddWithValue(updatedByAccountId);
+            if (await authCheck.ExecuteScalarAsync(ct) is null)
+            {
+                return null;
+            }
+        }
 
         // Ensure canonical equipment_type exists so custom machines can be added smoothly.
         await using (NpgsqlCommand ensureType = new("""
@@ -224,15 +254,19 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
         }
 
         await using NpgsqlCommand cmd = new("""
-            UPDATE gym_equipment
+            UPDATE gym_equipment ge
             SET equipment_type = $2,
                 label = $3,
                 quantity = $4,
                 updated_by_account_id = $5,
                 notes = $6,
                 updated_at = now()
-            WHERE equipment_id = $1
-            RETURNING equipment_id, gym_id, equipment_type, label, quantity, status, notes, updated_by_account_id;
+            FROM gym g
+            WHERE ge.equipment_id = $1
+              AND g.gym_id = ge.gym_id
+              AND g.archived_at IS NULL
+              AND (g.visibility = 'hub' OR g.created_by_account_id = $5)
+            RETURNING ge.equipment_id, ge.gym_id, ge.equipment_type, ge.label, ge.quantity, ge.status, ge.notes, ge.updated_by_account_id;
             """, conn);
 
         cmd.Parameters.AddWithValue(equipmentId);
@@ -260,12 +294,16 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
     {
         await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
         await using NpgsqlCommand cmd = new("""
-            UPDATE gym_equipment
+            UPDATE gym_equipment ge
             SET status = $2,
                 updated_by_account_id = $3,
-                notes = COALESCE($4, notes),
+                notes = COALESCE($4, ge.notes),
                 updated_at = now()
-            WHERE equipment_id = $1;
+            FROM gym g
+            WHERE ge.equipment_id = $1
+              AND g.gym_id = ge.gym_id
+              AND g.archived_at IS NULL
+              AND (g.visibility = 'hub' OR g.created_by_account_id = $3);
             """, conn);
 
         cmd.Parameters.AddWithValue(equipmentId);
@@ -276,11 +314,19 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
         return await cmd.ExecuteNonQueryAsync(ct) > 0;
     }
 
-    public async Task<bool> DeleteEquipmentAsync(Guid equipmentId, CancellationToken ct = default)
+    public async Task<bool> DeleteEquipmentAsync(Guid equipmentId, Guid callerAccountId, CancellationToken ct = default)
     {
         await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
-        await using NpgsqlCommand cmd = new("DELETE FROM gym_equipment WHERE equipment_id = $1;", conn);
+        await using NpgsqlCommand cmd = new("""
+            DELETE FROM gym_equipment ge
+            USING gym g
+            WHERE ge.equipment_id = $1
+              AND g.gym_id = ge.gym_id
+              AND g.archived_at IS NULL
+              AND (g.visibility = 'hub' OR g.created_by_account_id = $2);
+            """, conn);
         cmd.Parameters.AddWithValue(equipmentId);
+        cmd.Parameters.AddWithValue(callerAccountId);
         return await cmd.ExecuteNonQueryAsync(ct) > 0;
     }
 

@@ -47,15 +47,17 @@ public sealed class PostgresIntegrationTests
             Assert.DoesNotContain(bGyms, g => g.GymId == priv.GymId);
 
             // 2. Late GPS pinning + Haversine auto-match
-            Assert.True(await gyms.PinGymLocationAsync(shared.GymId, lat, lon, 150));
+            Assert.True(await gyms.PinGymLocationAsync(shared.GymId, userA, lat, lon, 150));
             GymRecord? gpsMatch = await gyms.FindBestMatchAsync(userB, wifiSsid: null, latitude: lat + 0.0002, longitude: lon);
             Assert.NotNull(gpsMatch);
             Assert.Equal(shared.GymId, gpsMatch!.GymId);
 
-            // 3. Shared equipment + out-of-order status update by User B
-            GymEquipmentRecord rack = await gyms.AddEquipmentAsync(shared.GymId, "barbell_rack", "Squat Rack #1", 1, userA, null);
-            Assert.True(await gyms.UpdateEquipmentStatusAsync(rack.EquipmentId, "out_of_order", userB, "J-cup bent"));
-            IReadOnlyList<GymEquipmentRecord> equip = await gyms.ListEquipmentAsync(shared.GymId);
+            // 3. Shared equipment + out-of-order status update by User B (and User B cannot touch User A's private gym)
+            GymEquipmentRecord? rack = await gyms.AddEquipmentAsync(shared.GymId, "barbell_rack", "Squat Rack #1", 1, userA, null);
+            Assert.NotNull(rack);
+            Assert.Null(await gyms.AddEquipmentAsync(priv.GymId, "barbell_rack", "Intruder Rack", 1, userB, null));
+            Assert.True(await gyms.UpdateEquipmentStatusAsync(rack!.EquipmentId, "out_of_order", userB, "J-cup bent"));
+            IReadOnlyList<GymEquipmentRecord> equip = await gyms.ListEquipmentAsync(shared.GymId, userB);
             Assert.Contains(equip, e => e.EquipmentId == rack.EquipmentId && e.Status == "out_of_order" && e.UpdatedByAccountId == userB);
 
             // 4. PostgreSQL 18 WITHOUT OVERLAPS + PERIOD FK temporal workout -> set -> reps

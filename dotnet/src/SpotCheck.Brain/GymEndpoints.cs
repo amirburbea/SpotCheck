@@ -114,12 +114,13 @@ public static class GymEndpoints
             IGymRepository gyms,
             CancellationToken ct) =>
         {
-            if (await auth.ResolveAsync(ctx, ct) is null)
+            AuthenticatedCaller? caller = await auth.ResolveAsync(ctx, ct);
+            if (caller is null)
             {
                 return Results.Unauthorized();
             }
 
-            bool updated = await gyms.PinGymLocationAsync(gymId, body.Latitude, body.Longitude, body.GeofenceRadiusMeters, ct);
+            bool updated = await gyms.PinGymLocationAsync(gymId, caller.AccountId, body.Latitude, body.Longitude, body.GeofenceRadiusMeters, ct);
             return updated ? Results.NoContent() : Results.NotFound();
         });
 
@@ -130,12 +131,13 @@ public static class GymEndpoints
             IGymRepository gyms,
             CancellationToken ct) =>
         {
-            if (await auth.ResolveAsync(ctx, ct) is null)
+            AuthenticatedCaller? caller = await auth.ResolveAsync(ctx, ct);
+            if (caller is null)
             {
                 return Results.Unauthorized();
             }
 
-            bool archived = await gyms.ArchiveGymAsync(gymId, ct);
+            bool archived = await gyms.ArchiveGymAsync(gymId, caller.AccountId, ct);
             return archived ? Results.NoContent() : Results.NotFound();
         });
 
@@ -146,12 +148,13 @@ public static class GymEndpoints
             IGymRepository gyms,
             CancellationToken ct) =>
         {
-            if (await auth.ResolveAsync(ctx, ct) is null)
+            AuthenticatedCaller? caller = await auth.ResolveAsync(ctx, ct);
+            if (caller is null)
             {
                 return Results.Unauthorized();
             }
 
-            return Results.Ok(await gyms.ListEquipmentAsync(gymId, ct));
+            return Results.Ok(await gyms.ListEquipmentAsync(gymId, caller.AccountId, ct));
         });
 
         group.MapPost("/{gymId:guid}/equipment", async (
@@ -170,9 +173,9 @@ public static class GymEndpoints
             }
 
             await accounts.EnsureAccountAsync(caller.AccountId, caller.Subject, caller.DisplayName, ct);
-            GymEquipmentRecord item = await gyms.AddEquipmentAsync(
+            GymEquipmentRecord? item = await gyms.AddEquipmentAsync(
                 gymId, body.EquipmentType, body.Label, body.Quantity, caller.AccountId, body.Notes, ct);
-            return Results.Created($"/api/gyms/{gymId}/equipment/{item.EquipmentId}", item);
+            return item is null ? Results.NotFound() : Results.Created($"/api/gyms/{gymId}/equipment/{item.EquipmentId}", item);
         });
 
         group.MapPut("/{gymId:guid}/equipment/{equipmentId:guid}", async (
@@ -221,12 +224,13 @@ public static class GymEndpoints
             IGymRepository gyms,
             CancellationToken ct) =>
         {
-            if (await auth.ResolveAsync(ctx, ct) is null)
+            AuthenticatedCaller? caller = await auth.ResolveAsync(ctx, ct);
+            if (caller is null)
             {
                 return Results.Unauthorized();
             }
 
-            bool deleted = await gyms.DeleteEquipmentAsync(equipmentId, ct);
+            bool deleted = await gyms.DeleteEquipmentAsync(equipmentId, caller.AccountId, ct);
             return deleted ? Results.NoContent() : Results.NotFound();
         });
 

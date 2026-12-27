@@ -61,14 +61,14 @@ public interface IGymRepository
 {
     Task<IReadOnlyList<GymRecord>> ListVisibleGymsAsync(Guid accountId, CancellationToken ct = default);
     Task<GymRecord> CreateGymAsync(Guid createdByAccountId, string name, string visibility, string? wifiSsid, double? latitude, double? longitude, int geofenceRadiusMeters, string? notes, CancellationToken ct = default);
-    Task<bool> PinGymLocationAsync(Guid gymId, double latitude, double longitude, int? geofenceRadiusMeters, CancellationToken ct = default);
-    Task<bool> ArchiveGymAsync(Guid gymId, CancellationToken ct = default);
+    Task<bool> PinGymLocationAsync(Guid gymId, Guid callerAccountId, double latitude, double longitude, int? geofenceRadiusMeters, CancellationToken ct = default);
+    Task<bool> ArchiveGymAsync(Guid gymId, Guid callerAccountId, CancellationToken ct = default);
     Task<GymRecord?> FindBestMatchAsync(Guid accountId, string? wifiSsid, double? latitude, double? longitude, CancellationToken ct = default);
-    Task<IReadOnlyList<GymEquipmentRecord>> ListEquipmentAsync(Guid gymId, CancellationToken ct = default);
-    Task<GymEquipmentRecord> AddEquipmentAsync(Guid gymId, string equipmentType, string label, int quantity, Guid updatedByAccountId, string? notes, CancellationToken ct = default);
+    Task<IReadOnlyList<GymEquipmentRecord>> ListEquipmentAsync(Guid gymId, Guid callerAccountId, CancellationToken ct = default);
+    Task<GymEquipmentRecord?> AddEquipmentAsync(Guid gymId, string equipmentType, string label, int quantity, Guid updatedByAccountId, string? notes, CancellationToken ct = default);
     Task<GymEquipmentRecord?> UpdateEquipmentAsync(Guid equipmentId, string equipmentType, string label, int quantity, Guid updatedByAccountId, string? notes, CancellationToken ct = default);
     Task<bool> UpdateEquipmentStatusAsync(Guid equipmentId, string status, Guid updatedByAccountId, string? notes, CancellationToken ct = default);
-    Task<bool> DeleteEquipmentAsync(Guid equipmentId, CancellationToken ct = default);
+    Task<bool> DeleteEquipmentAsync(Guid equipmentId, Guid callerAccountId, CancellationToken ct = default);
 }
 
 public interface IWorkoutRepository

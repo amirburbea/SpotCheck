@@ -11,6 +11,17 @@ public sealed class AuthenticationOptions
 {
     public const string SectionName = "Authentication";
 
+    /// <summary>
+    /// Optional hub enrollment allowlist (emails / preferred_usernames). When non-empty, only
+    /// matching users are authorized (essential if enabling a public IdP like Google OIDC).
+    /// </summary>
+    public List<string> AllowedEmails { get; set; } = [];
+
+    /// <summary>
+    /// Optional hub enrollment allowlist by subject ("sub" or "issuer|sub").
+    /// </summary>
+    public List<string> AllowedSubjects { get; set; } = [];
+
     public List<OidcProviderOptions> Providers { get; set; } = [];
 }
 
@@ -47,6 +58,7 @@ public interface IOidcTokenValidator
 /// </summary>
 public sealed class OidcTokenValidator : IOidcTokenValidator
 {
+    private readonly AuthenticationOptions _options;
     private readonly Dictionary<string, OidcProviderOptions> _providersByIssuer;
     private readonly ConcurrentDictionary<string, IConfigurationManager<OpenIdConnectConfiguration>> _configManagers = new(StringComparer.Ordinal);
     private readonly JsonWebTokenHandler _handler = new() { MapInboundClaims = false };
@@ -56,6 +68,7 @@ public sealed class OidcTokenValidator : IOidcTokenValidator
         AuthenticationOptions options,
         Func<OidcProviderOptions, IConfigurationManager<OpenIdConnectConfiguration>>? configManagerFactory = null)
     {
+        this._options = options;
         this._providersByIssuer = [with(StringComparer.Ordinal)];
         foreach (OidcProviderOptions p in options.Providers)
         {
@@ -118,6 +131,11 @@ public sealed class OidcTokenValidator : IOidcTokenValidator
             return null;
         }
 
+        if (!this.IsEnrolledOnHub(identity, provider.Issuer, subject))
+        {
+            return null;
+        }
+
         string displayName =
             identity.FindFirst("name")?.Value ??
             identity.FindFirst("preferred_username")?.Value ??
@@ -155,6 +173,47 @@ public sealed class OidcTokenValidator : IOidcTokenValidator
             if (roles.Contains(perms.AppRole!, StringComparer.Ordinal))
             {
                 return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool IsEnrolledOnHub(ClaimsIdentity identity, string issuer, string subject)
+    {
+        bool hasEmailList = this._options.AllowedEmails.Count > 0;
+        bool hasSubjectList = this._options.AllowedSubjects.Count > 0;
+        if (!hasEmailList && !hasSubjectList)
+        {
+            return true;
+        }
+
+        if (hasSubjectList)
+        {
+            string composite = $"{issuer}|{subject}";
+            if (this._options.AllowedSubjects.Any(s =>
+                string.Equals(s, subject, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(s, composite, StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+        }
+
+        if (hasEmailList)
+        {
+            string?[] candidates =
+            [
+                identity.FindFirst("email")?.Value,
+                identity.FindFirst("preferred_username")?.Value,
+                identity.FindFirst("upn")?.Value,
+            ];
+            foreach (string? candidate in candidates)
+            {
+                if (!string.IsNullOrWhiteSpace(candidate) &&
+                    this._options.AllowedEmails.Any(e => string.Equals(e, candidate, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return true;
+                }
             }
         }
 

@@ -94,5 +94,27 @@ public sealed class OidcAuthTests
         // 4. Missing required scope -> rejected
         string badScopeJwt = SignJwt(key, issuer, audience, sub: "user-42", scope: "openid profile");
         Assert.Null(await validator.ValidateBearerTokenAsync(badScopeJwt));
+
+        // 5. Hub AuthZ allowlist: valid public-IdP JWT rejected unless email/subject is enrolled
+        AuthenticationOptions allowlistOpts = new()
+        {
+            AllowedEmails = ["enrolled@example.com"],
+            Providers = opts.Providers,
+        };
+        OidcTokenValidator allowlistValidator = new(allowlistOpts, _ => new StaticOidcConfigManager(key, issuer));
+        string strangerJwt = SignJwt(key, issuer, audience, sub: "stranger-99", scope: "openid spotcheck.access", name: "Stranger");
+        Assert.Null(await allowlistValidator.ValidateBearerTokenAsync(strangerJwt));
+
+        SecurityTokenDescriptor enrolledDesc = new()
+        {
+            Issuer = issuer,
+            Audience = audience,
+            Subject = new ClaimsIdentity([new("sub", "user-77"), new("scope", "openid spotcheck.access"), new("email", "enrolled@example.com")]),
+            NotBefore = DateTime.UtcNow.AddMinutes(-1),
+            Expires = DateTime.UtcNow.AddMinutes(30),
+            SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.RsaSha256),
+        };
+        string enrolledJwt = new JsonWebTokenHandler().CreateToken(enrolledDesc);
+        Assert.NotNull(await allowlistValidator.ValidateBearerTokenAsync(enrolledJwt));
     }
 }
