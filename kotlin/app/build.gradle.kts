@@ -1,7 +1,25 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+
+val localProps = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) {
+        file.inputStream().use { load(it) }
+    }
+}
+
+fun localProp(key: String, default: String): String =
+    localProps.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() } ?: default
+
+val oidcAuthority = localProp("oidc.authority", "")
+val oidcClientId = localProp("oidc.clientId", "")
+val oidcScope = localProp("oidc.scope", "openid profile offline_access")
+val oidcRedirectScheme = localProp("oidc.redirectScheme", "app.spotcheck")
+val oidcRedirectUri = localProp("oidc.redirectUri", "$oidcRedirectScheme://auth/callback")
 
 android {
     namespace = "app.spotcheck"
@@ -13,6 +31,13 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0-alpha"
+
+        manifestPlaceholders["appAuthRedirectScheme"] = oidcRedirectScheme
+
+        buildConfigField("String", "OIDC_AUTHORITY", "\"$oidcAuthority\"")
+        buildConfigField("String", "OIDC_CLIENT_ID", "\"$oidcClientId\"")
+        buildConfigField("String", "OIDC_SCOPE", "\"$oidcScope\"")
+        buildConfigField("String", "OIDC_REDIRECT_URI", "\"$oidcRedirectUri\"")
     }
 
     buildTypes {
@@ -28,6 +53,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -51,4 +77,5 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.mediapipe.tasks.vision)
     implementation(libs.androidx.biometric)
+    implementation(libs.appauth)
 }

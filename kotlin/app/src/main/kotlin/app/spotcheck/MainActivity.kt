@@ -9,9 +9,9 @@ import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.WindowManager
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -50,8 +50,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import app.spotcheck.audio.AndroidAudioCueController
 import app.spotcheck.audio.AudioCueController
-import app.spotcheck.auth.AuthTokenProvider
-import app.spotcheck.auth.DevAuthTokenProvider
+import app.spotcheck.auth.AppAuthSessionManager
+import app.spotcheck.auth.AuthState
 import app.spotcheck.ble.BleCompanionPeripheral
 import app.spotcheck.ble.BleHubCentral
 import app.spotcheck.ble.BleSensorMode
@@ -68,14 +68,15 @@ import app.spotcheck.ui.CompanionModeScreen
 import app.spotcheck.ui.GoogleSansDisplay
 import app.spotcheck.ui.GoogleSansText
 import app.spotcheck.ui.ModePickerScreen
+import app.spotcheck.ui.SignInScreen
 import app.spotcheck.ui.SpotCheckScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     private lateinit var modeStore: DeviceModeStore
-    private lateinit var tokenProvider: AuthTokenProvider
+    private lateinit var authManager: AppAuthSessionManager
     private lateinit var brainClient: BrainClient
     private lateinit var audioCues: AudioCueController
     private lateinit var rearDisplay: RearDisplayController
@@ -119,14 +120,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val oidcAuthLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        lifecycleScope.launch {
+            authManager.handleAuthorizationResult(result.data)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         modeStore = SharedPrefsDeviceModeStore(this)
         brainWsUrl = modeStore.getBrainWsUrl()
-        tokenProvider = DevAuthTokenProvider()
-        brainClient = OkHttpBrainClient(tokenProvider, lifecycleScope)
+        authManager = AppAuthSessionManager(this)
+        brainClient = OkHttpBrainClient(authManager, lifecycleScope)
         audioCues = AndroidAudioCueController(this)
         rearDisplay = RearDisplayController(this, lifecycleScope)
         bleHub = BleHubCentral(this, lifecycleScope)
@@ -186,6 +195,22 @@ class MainActivity : ComponentActivity() {
             val drawerState = rememberDrawerState(DrawerValue.Closed)
             val uiScope = rememberCoroutineScope()
             var showBrainUrlDialog by remember { mutableStateOf(false) }
+            val authState by authManager.state.collectAsState()
+            val offerBiometricSave by authManager.offerBiometricSave.collectAsState()
+            var autoUnlockPrompted by remember { mutableStateOf(false) }
+
+            LaunchedEffect(appMode, authState) {
+                if (appMode == AppMode.SPOTTER) {
+                    if (authState is AuthState.LockedVault && !autoUnlockPrompted) {
+                        autoUnlockPrompted = true
+                        authManager.unlockWithBiometrics(this@MainActivity) { block ->
+                            lifecycleScope.launch { block() }
+                        }
+                    } else if (authState is AuthState.SignedIn && poseSource == null) {
+                        ensureSpotterCameraStarted()
+                    }
+                }
+            }
 
             LaunchedEffect(appMode) {
                 if (appMode == AppMode.COMPANION) {
@@ -198,6 +223,28 @@ class MainActivity : ComponentActivity() {
 
             if (appMode == AppMode.UNSET) {
                 ModePickerScreen(onSelectMode = { chosen -> activateMode(chosen, persist = true) })
+            } else if (appMode == AppMode.SPOTTER && authState !is AuthState.SignedIn) {
+                SignInScreen(
+                    authState = authState,
+                    isOidcConfigured = authManager.config.isConfigured,
+                    onSignInWithOidc = {
+                        lifecycleScope.launch {
+                            runCatching { authManager.createAuthorizationIntent() }
+                                .onSuccess { intent -> oidcAuthLauncher.launch(intent) }
+                                .onFailure { err ->
+                                    authManager.signOut()
+                                    lastCueText = err.message
+                                }
+                        }
+                    },
+                    onUnlockVault = {
+                        authManager.unlockWithBiometrics(this@MainActivity) { block ->
+                            lifecycleScope.launch { block() }
+                        }
+                    },
+                    onUseDevToken = { authManager.signInWithDevToken() },
+                    onSwitchToCompanion = { activateMode(AppMode.COMPANION, persist = true) },
+                )
             } else {
                 ModalNavigationDrawer(
                     drawerState = drawerState,
@@ -220,6 +267,14 @@ class MainActivity : ComponentActivity() {
                                     fontFamily = GoogleSansText,
                                     fontSize = 13.sp,
                                 )
+                                if (appMode == AppMode.SPOTTER && authState is AuthState.SignedIn) {
+                                    Text(
+                                        text = (authState as AuthState.SignedIn).displayName,
+                                        color = Color(0xFF78909C),
+                                        fontFamily = GoogleSansText,
+                                        fontSize = 12.sp,
+                                    )
+                                }
                             }
                             HorizontalDivider(color = Color(0xFF26302A))
                             Spacer(modifier = Modifier.height(8.dp))
@@ -333,12 +388,16 @@ class MainActivity : ComponentActivity() {
                                     },
                                 )
                                 NavigationDrawerItem(
-                                    label = { Text("Sign Out (Dev Token)", color = Color(0xFF9E9E9E), fontFamily = GoogleSansText) },
+                                    label = { Text("Sign out", color = Color(0xFFFF8A80), fontFamily = GoogleSansText) },
                                     selected = false,
                                     colors = itemColors,
                                     onClick = {
                                         uiScope.launch { drawerState.close() }
                                         brainClient.disconnect()
+                                        poseSource?.stop()
+                                        poseSource = null
+                                        isSetActive = false
+                                        authManager.signOut()
                                     },
                                 )
                             }
@@ -407,6 +466,35 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            if (offerBiometricSave) {
+                AlertDialog(
+                    onDismissRequest = { authManager.dismissBiometricSaveOffer() },
+                    title = { Text("Save sign-in?", fontFamily = GoogleSansDisplay) },
+                    text = {
+                        Text(
+                            text = "Use your fingerprint or screen lock to unlock SpotCheck next time without signing in again.",
+                            fontFamily = GoogleSansText,
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                authManager.saveRefreshTokenToVault(this@MainActivity) { err ->
+                                    lastCueText = err
+                                }
+                            },
+                        ) {
+                            Text("Save", fontFamily = GoogleSansText)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { authManager.dismissBiometricSaveOffer() }) {
+                            Text("Not now", fontFamily = GoogleSansText)
+                        }
+                    },
+                )
+            }
+
             if (showBrainUrlDialog) {
                 var draftUrl by remember { mutableStateOf(brainWsUrl) }
                 AlertDialog(
@@ -459,11 +547,8 @@ class MainActivity : ComponentActivity() {
 
         when (newMode) {
             AppMode.SPOTTER -> {
-                if (hasPermission(Manifest.permission.CAMERA)) {
-                    startSpotterPoseSource(cameraGranted = true, rearCamera = useRearCamera)
-                } else {
-                    startSpotterPoseSource(cameraGranted = false, rearCamera = false)
-                    requestSpotterCameraPerm.launch(Manifest.permission.CAMERA)
+                if (authManager.state.value is AuthState.SignedIn) {
+                    ensureSpotterCameraStarted()
                 }
             }
             AppMode.COMPANION -> {
@@ -480,6 +565,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
             AppMode.UNSET -> Unit
+        }
+    }
+
+    private fun ensureSpotterCameraStarted() {
+        if (hasPermission(Manifest.permission.CAMERA)) {
+            startSpotterPoseSource(cameraGranted = true, rearCamera = useRearCamera)
+        } else {
+            startSpotterPoseSource(cameraGranted = false, rearCamera = false)
+            requestSpotterCameraPerm.launch(Manifest.permission.CAMERA)
         }
     }
 
@@ -550,6 +644,7 @@ class MainActivity : ComponentActivity() {
         bleHub.disconnectAll()
         brainClient.disconnect()
         audioCues.shutdown()
+        authManager.dispose()
         super.onDestroy()
     }
 }
