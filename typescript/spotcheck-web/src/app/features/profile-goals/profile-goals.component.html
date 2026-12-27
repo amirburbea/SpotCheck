@@ -180,7 +180,7 @@
           @for (m of modalityOptions; track m.id) {
             <mat-chip-option
               [selected]="hasValue('modalities', m.id)"
-              (selectionChange)="toggleListValue('modalities', m.id)"
+              (selectionChange)="onChipToggle('modalities', m.id, $event)"
             >
               {{ m.label }}
             </mat-chip-option>
@@ -239,7 +239,7 @@
           @for (tag of mobilityOptions; track tag.id) {
             <mat-chip-option
               [selected]="hasValue('mobilityTags', tag.id)"
-              (selectionChange)="toggleListValue('mobilityTags', tag.id)"
+              (selectionChange)="onChipToggle('mobilityTags', tag.id, $event)"
             >
               {{ tag.label }}
             </mat-chip-option>

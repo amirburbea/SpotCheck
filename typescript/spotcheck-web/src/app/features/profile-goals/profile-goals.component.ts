@@ -2,7 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormField, form, max, min } from '@angular/forms/signals';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
-import { MatChipsModule } from '@angular/material/chips';
+import { MatChipSelectionChange, MatChipsModule } from '@angular/material/chips';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -132,9 +132,15 @@ export class ProfileGoalsComponent implements OnInit {
     this.profileModel.set(this.toFormModel(profile.preferredName ?? '', profile.preferences));
   }
 
-  toggleListValue(list: 'modalities' | 'mobilityTags', id: string): void {
+  onChipToggle(list: 'modalities' | 'mobilityTags', id: string, event: MatChipSelectionChange): void {
+    if (!event.isUserInput) return;
     const target = list === 'modalities' ? this.modalities : this.mobilityTags;
-    target.update((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+    target.update((cur) => {
+      if (event.selected) {
+        return cur.includes(id) ? cur : [...cur, id];
+      }
+      return cur.filter((x) => x !== id);
+    });
   }
 
   hasValue(list: 'modalities' | 'mobilityTags', id: string): boolean {
