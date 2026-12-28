@@ -146,11 +146,25 @@ public static class ExerciseMetricEvaluator
                     (int l1, int r1) = PoseLandmarks.GetPair(def.Joints[1]);
                     (int l2, int r2) = PoseLandmarks.GetPair(def.Joints[2]);
 
-                    // Horizontal (X) medial deviation of the middle joint from the line between outer joints.
-                    float leftMidX = (worldLandmarks[l0].X + worldLandmarks[l2].X) * 0.5f;
-                    float rightMidX = (worldLandmarks[r0].X + worldLandmarks[r2].X) * 0.5f;
-                    float left = MathF.Abs(worldLandmarks[l1].X - leftMidX);
-                    float right = MathF.Abs(worldLandmarks[r1].X - rightMidX);
+                    // Signed medial (inward) deviation along the lifter's own hip/outer-joint lateral axis.
+                    // Positive = collapsing inward toward midline (valgus); negative = tracking outward.
+                    Vector3 hipSpan = worldLandmarks[l0] - worldLandmarks[r0];
+                    float spanLen = hipSpan.Length();
+                    if (spanLen <= 1e-6f)
+                    {
+                        perSideValues[name] = (0f, 0f);
+                        results[name] = 0f;
+                        break;
+                    }
+
+                    Vector3 lateralAxis = hipSpan / spanLen; // points from right -> left
+                    Vector3 leftMid = (worldLandmarks[l0] + worldLandmarks[l2]) * 0.5f;
+                    Vector3 rightMid = (worldLandmarks[r0] + worldLandmarks[r2]) * 0.5f;
+
+                    // Left side is +lateralAxis from midline, so inward = (leftMid - leftKnee) · lateralAxis.
+                    // Right side is -lateralAxis from midline, so inward = (rightKnee - rightMid) · lateralAxis.
+                    float left = Vector3.Dot(leftMid - worldLandmarks[l1], lateralAxis);
+                    float right = Vector3.Dot(worldLandmarks[r1] - rightMid, lateralAxis);
                     perSideValues[name] = (left, right);
                     results[name] = CombineSides(left, right, def.Side);
                     break;
