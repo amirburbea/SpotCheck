@@ -6,6 +6,8 @@ import android.graphics.Matrix
 import android.os.SystemClock
 import android.util.Log
 import android.util.Size
+import android.view.OrientationEventListener
+import android.view.Surface
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
@@ -62,6 +64,7 @@ class CompanionPosePipeline(
     private var landmarker: PoseLandmarker? = null
     private var provider: ProcessCameraProvider? = null
     private var analysis: ImageAnalysis? = null
+    private var orientationListener: OrientationEventListener? = null
     private var lastAspectRatio = 0.75f
     private var fpsWindowStartMs = SystemClock.elapsedRealtime()
     private var fpsWindowFrames = 0
@@ -111,6 +114,20 @@ class CompanionPosePipeline(
             imgAnalysis.setAnalyzer(executor) { proxy -> analyze(proxy) }
             analysis = imgAnalysis
 
+            orientationListener?.disable()
+            orientationListener = object : OrientationEventListener(context) {
+                override fun onOrientationChanged(orientation: Int) {
+                    if (orientation == ORIENTATION_UNKNOWN) return
+                    val rotation = when (orientation) {
+                        in 45..134 -> Surface.ROTATION_270
+                        in 135..224 -> Surface.ROTATION_180
+                        in 225..314 -> Surface.ROTATION_90
+                        else -> Surface.ROTATION_0
+                    }
+                    analysis?.targetRotation = rotation
+                }
+            }.also { it.enable() }
+
             p.unbindAll()
             // Front camera, so the companion's screen (tracking status, privacy banner) faces the lifter.
             p.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_FRONT_CAMERA, imgAnalysis)
@@ -119,6 +136,8 @@ class CompanionPosePipeline(
 
     fun stop() {
         stopped = true
+        orientationListener?.disable()
+        orientationListener = null
         analysis?.clearAnalyzer()
         analysis = null
         provider?.unbindAll()

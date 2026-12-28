@@ -233,6 +233,8 @@ class MainActivity : FragmentActivity() {
                     lastCueText = cue.text
                     highlightJoints = cue.highlightJointIndicesList.toSet()
                     audioCues.speakCue(cue.text, cue.audioFocus)
+                } else if (cue.ruleId == "rep_completed") {
+                    highlightJoints = emptySet()
                 }
             }
         }
@@ -355,6 +357,21 @@ class MainActivity : FragmentActivity() {
                     if (next == 0 && !isSetActive) {
                         startActiveSet()
                     }
+                }
+            }
+
+            // Auto-clear red joint highlights and cue text so faults don't linger all set
+            LaunchedEffect(highlightJoints) {
+                if (highlightJoints.isNotEmpty()) {
+                    delay(2_500)
+                    highlightJoints = emptySet()
+                }
+            }
+
+            LaunchedEffect(lastCueText) {
+                if (!lastCueText.isNullOrBlank()) {
+                    delay(3_500)
+                    lastCueText = null
                 }
             }
 
