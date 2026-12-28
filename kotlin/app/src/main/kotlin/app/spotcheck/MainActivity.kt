@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
@@ -17,6 +19,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,7 +54,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import app.spotcheck.audio.AndroidAudioCueController
 import app.spotcheck.audio.AudioCueController
 import app.spotcheck.auth.AppAuthSessionManager
@@ -74,6 +80,7 @@ import app.spotcheck.pose.CameraXMediaPipePoseSource
 import app.spotcheck.pose.PoseSource
 import app.spotcheck.pose.SyntheticSquatPoseSource
 import app.spotcheck.ui.BrainSetupScreen
+import app.spotcheck.ui.BrainStatusDetails
 import app.spotcheck.ui.CameraAlignmentScreen
 import app.spotcheck.ui.CompanionModeScreen
 import app.spotcheck.ui.CompletedSetSummary
@@ -95,6 +102,7 @@ import app.spotcheck.ui.SpotterStep
 import app.spotcheck.ui.ThemePreference
 import app.spotcheck.ui.UpNextScreen
 import app.spotcheck.ui.WeightUnit
+import app.spotcheck.ui.brainStatusOf
 import app.spotcheck.ui.displayToKg
 import app.spotcheck.ui.kgToDisplay
 import app.spotcheck.ui.rememberLiveFrame
@@ -126,6 +134,13 @@ class MainActivity : FragmentActivity() {
     private var poseSource by mutableStateOf<PoseSource?>(null)
     private var latestCompanionFrame by mutableStateOf<app.spotcheck.protocol.PoseFrame?>(null)
     private var isLiveCamera by mutableStateOf(false)
+
+    /** Null while the first check runs. */
+    private var brainReachable by mutableStateOf<Boolean?>(null)
+    private var reachabilityCheck by mutableIntStateOf(0)
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = brainClient.retryNow()
+    }
     private var useRearCamera by mutableStateOf(false)
     private var repCount by mutableIntStateOf(0)
     private var lastCueText by mutableStateOf<String?>(null)
@@ -154,6 +169,14 @@ class MainActivity : FragmentActivity() {
         if (appMode == AppMode.SPOTTER) {
             startSpotterPoseSource(cameraGranted = granted, rearCamera = useRearCamera)
         }
+    }
+
+    private var afterLocalNetworkAnswer: ((Boolean) -> Unit)? = null
+    private val requestLocalNetworkPerm = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        afterLocalNetworkAnswer?.invoke(granted)
+        afterLocalNetworkAnswer = null
     }
 
     private val requestHubBlePerms = registerForActivityResult(
@@ -191,6 +214,7 @@ class MainActivity : FragmentActivity() {
         val initialOidc = modeStore.getCachedOidcConfig() ?: OidcConfig()
         authManager = AppAuthSessionManager(this, initialConfig = initialOidc)
         brainClient = OkHttpBrainClient(authManager, lifecycleScope)
+        getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(networkCallback)
         audioCues = AndroidAudioCueController(this)
         rearDisplay = RearDisplayController(this, lifecycleScope)
         bleHub = BleHubCentral(this, lifecycleScope)
@@ -260,6 +284,9 @@ class MainActivity : FragmentActivity() {
             val authState by authManager.state.collectAsState()
             val offerBiometricSave by authManager.offerBiometricSave.collectAsState()
             var autoUnlockPrompted by remember { mutableStateOf(false) }
+            val connState by brainClient.connectionState.collectAsState()
+            val saveStatus by brainClient.saveStatus.collectAsState()
+            val brain = brainStatusOf(connState, brainReachable, inWorkout = spotterStep != SpotterStep.LOBBY)
 
             LaunchedEffect(appMode, brainConfigured, authState, spotterStep) {
                 if (appMode == AppMode.SPOTTER && brainConfigured) {
@@ -290,6 +317,19 @@ class MainActivity : FragmentActivity() {
             LaunchedEffect(appMode, brainConfigured, authState, brainBaseUrl) {
                 if (appMode == AppMode.SPOTTER && brainConfigured && authState is AuthState.SignedIn) {
                     bootstrapHubAfterSignIn()
+                }
+            }
+
+            // Lobby: say whether the Brain answers, without opening a workout
+            LaunchedEffect(appMode, brainConfigured, authState is AuthState.SignedIn, spotterStep, brainBaseUrl, reachabilityCheck) {
+                if (appMode == AppMode.SPOTTER && brainConfigured && authState is AuthState.SignedIn && spotterStep == SpotterStep.LOBBY) {
+                    brainReachable = null
+                    repeatOnLifecycle(Lifecycle.State.STARTED) {
+                        while (true) {
+                            brainReachable = hubClient.isReachable(brainBaseUrl)
+                            delay(10_000)
+                        }
+                    }
                 }
             }
 
@@ -377,6 +417,7 @@ class MainActivity : FragmentActivity() {
                             drawerContainerColor = palette.surface,
                             drawerContentColor = palette.text,
                         ) {
+                            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                             Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp)) {
                                 Text(
                                     text = "SpotCheck",
@@ -401,6 +442,20 @@ class MainActivity : FragmentActivity() {
                                 }
                             }
                             HorizontalDivider(color = palette.border)
+                            if (appMode == AppMode.SPOTTER) {
+                                BrainStatusDetails(
+                                    status = brain,
+                                    baseUrl = brainBaseUrl,
+                                    saveStatus = saveStatus,
+                                    onCheckNow = {
+                                        withNetworkAccess(brainBaseUrl) {
+                                            reachabilityCheck++
+                                            brainClient.retryNow()
+                                        }
+                                    },
+                                )
+                                HorizontalDivider(color = palette.border)
+                            }
                             Spacer(modifier = Modifier.height(8.dp))
 
                             val itemColors = NavigationDrawerItemDefaults.colors(
@@ -660,6 +715,7 @@ class MainActivity : FragmentActivity() {
                                     colors = itemColors,
                                     onClick = {
                                         uiScope.launch { drawerState.close() }
+                                        brainSetupError = null
                                         showBrainUrlDialog = true
                                     },
                                 )
@@ -673,6 +729,7 @@ class MainActivity : FragmentActivity() {
                                     },
                                 )
                             }
+                            }
                         }
                     },
                 ) {
@@ -683,6 +740,7 @@ class MainActivity : FragmentActivity() {
                                 key(webRoute.path, themePref) {
                                     EmbeddedWebScreen(
                                         title = webRoute.title,
+                                        brain = brain,
                                         baseUrl = brainBaseUrl,
                                         path = webRoute.path,
                                         oidcIdentity = hubProfile?.oidcIdentity
@@ -702,8 +760,6 @@ class MainActivity : FragmentActivity() {
                             val frame = rememberLiveFrame(activeSource?.latestFrame?.collectAsState()?.value)
                             val companionFrame = rememberLiveFrame(latestCompanionFrame)
                             val fps = (activeSource as? CameraXMediaPipePoseSource)?.fps?.collectAsState()?.value ?: 20
-                            val connState by brainClient.connectionState.collectAsState()
-                            val saveStatus by brainClient.saveStatus.collectAsState()
                             val peers by bleHub.connectedPeers.collectAsState()
                             val rearAvail by rearDisplay.isAvailable.collectAsState()
                             val rearActive by rearDisplay.isActive.collectAsState()
@@ -712,18 +768,12 @@ class MainActivity : FragmentActivity() {
                             when (spotterStep) {
                                 SpotterStep.LOBBY -> GymLobbyScreen(
                                     gymName = selectedGymName,
-                                    connectionState = connState,
+                                    brain = brain,
                                     selectedDurationMin = selectedDurationMin,
                                     companionLabels = peers.map { it.label },
                                     plannedExercises = workoutExercises,
                                     onOpenMenu = { uiScope.launch { drawerState.open() } },
-                                    onToggleConnect = {
-                                        if (connState == ConnectionState.CONNECTED) {
-                                            brainClient.disconnect()
-                                        } else {
-                                            brainClient.connect(brainWsUrl, Build.MODEL, selectedDurationMin)
-                                        }
-                                    },
+                                    onTapConnection = { withNetworkAccess(brainBaseUrl) { reachabilityCheck++ } },
                                     onSelectDuration = { selectedDurationMin = it },
                                     onStartPlannedWorkout = {
                                         sessionElapsedSec = 0
@@ -748,6 +798,7 @@ class MainActivity : FragmentActivity() {
 
                                 SpotterStep.UP_NEXT -> UpNextScreen(
                                     exercise = currentExercise,
+                                    brain = brain,
                                     exerciseIndex = currentExerciseIndex,
                                     totalExercises = workoutExercises.size,
                                     sessionElapsedSec = sessionElapsedSec,
@@ -781,6 +832,8 @@ class MainActivity : FragmentActivity() {
 
                                 SpotterStep.ALIGNMENT -> CameraAlignmentScreen(
                                     exerciseName = currentExercise.name,
+                                    brain = brain,
+                                    onOpenMenu = { uiScope.launch { drawerState.open() } },
                                     cameraHint = currentExercise.cameraHint,
                                     primaryFrame = frame,
                                     companionFrame = companionFrame,
@@ -821,6 +874,8 @@ class MainActivity : FragmentActivity() {
 
                                 SpotterStep.LIVE_SET -> LiveSetScreen(
                                     exercise = currentExercise,
+                                    brain = brain,
+                                    onOpenMenu = { uiScope.launch { drawerState.open() } },
                                     setNumber = currentSetNumber,
                                     frame = frame,
                                     repCount = repCount,
@@ -838,6 +893,7 @@ class MainActivity : FragmentActivity() {
                                 SpotterStep.REST -> RestAndCoachScreen(
                                     exercise = currentExercise,
                                     connectionState = connState,
+                                    brain = brain,
                                     saveStatus = saveStatus,
                                     lastSet = lastCompletedSet ?: CompletedSetSummary(
                                         setNumber = currentSetNumber,
@@ -985,15 +1041,22 @@ class MainActivity : FragmentActivity() {
                             onValueChange = { draftUrl = it },
                             singleLine = true,
                             label = { Text("https:// or http:// URL", fontFamily = GoogleSansText) },
+                            isError = brainSetupError != null,
+                            supportingText = brainSetupError?.let { error ->
+                                { Text("Not saved: $error", fontFamily = GoogleSansText) }
+                            },
                         )
                     },
                     confirmButton = {
                         TextButton(
-                            onClick = {
-                                showBrainUrlDialog = false
-                                connectAndConfigureBrain(draftUrl)
-                            },
-                        ) { Text("Connect & Save", fontFamily = GoogleSansText) }
+                            enabled = !brainSetupConnecting,
+                            onClick = { connectAndConfigureBrain(draftUrl) { showBrainUrlDialog = false } },
+                        ) {
+                            Text(
+                                text = if (brainSetupConnecting) "Connecting…" else "Connect & Save",
+                                fontFamily = GoogleSansText,
+                            )
+                        }
                     },
                     dismissButton = {
                         TextButton(onClick = { showBrainUrlDialog = false }) {
@@ -1007,6 +1070,8 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun activateMode(newMode: AppMode, persist: Boolean) {
+        // The menu is reachable during a set, so save that set before leaving.
+        if (isSetActive) brainClient.endSet()
         // Tear down any previous mode cleanly so camera & BLE never conflict.
         poseSource?.stop()
         poseSource = null
@@ -1072,7 +1137,28 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun connectAndConfigureBrain(rawUrl: String) {
+    /** Asks for home-network access first when Android needs it for [url], then reports whether it is allowed. */
+    private fun withNetworkAccess(url: String, then: (Boolean) -> Unit) {
+        if (Build.VERSION.SDK_INT < 37 ||
+            !BrainHubClient.isLocalNetworkUrl(url) ||
+            hasPermission(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        ) {
+            then(true)
+            return
+        }
+        afterLocalNetworkAnswer = then
+        requestLocalNetworkPerm.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+    }
+
+    private fun connectAndConfigureBrain(rawUrl: String, onSaved: () -> Unit = {}) = withNetworkAccess(rawUrl) { allowed ->
+        if (allowed) {
+            checkAndSaveBrain(rawUrl, onSaved)
+        } else {
+            brainSetupError = "Allow Nearby devices for SpotCheck in Android settings, so it can reach a Brain on your network."
+        }
+    }
+
+    private fun checkAndSaveBrain(rawUrl: String, onSaved: () -> Unit) {
         brainSetupConnecting = true
         brainSetupError = null
         lifecycleScope.launch {
@@ -1087,6 +1173,8 @@ class MainActivity : FragmentActivity() {
                     authManager.updateConfig(oidc)
                 }
                 brainConfigured = true
+                brainClient.moveTo(brainWsUrl)
+                onSaved()
             }.onFailure { err ->
                 brainSetupError = err.message ?: "Could not connect to SpotCheck Brain."
             }
@@ -1263,6 +1351,7 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onDestroy() {
+        getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networkCallback)
         poseSource?.stop()
         companionPipeline.stop()
         blePeripheral.stop()

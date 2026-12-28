@@ -103,6 +103,16 @@ class BrainHubClient(
             }
         }
 
+    /** Checks that the Brain answers, without connecting; connecting would open a workout. */
+    suspend fun isReachable(baseUrl: String): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val req = Request.Builder().url("${normalizeBrainBaseUrl(baseUrl)}/health").get().build()
+            http.newCall(req).execute().use { resp ->
+                resp.isSuccessful && JSONObject(resp.body?.string().orEmpty()).optString("service") == "SpotCheck.Brain"
+            }
+        }.getOrDefault(false)
+    }
+
     suspend fun fetchAccountMe(baseUrl: String, bearerToken: String): AccountBootstrapResult =
         withContext(Dispatchers.IO) {
             try {
@@ -196,6 +206,17 @@ class BrainHubClient(
             return withScheme
                 .removeSuffix("/ws")
                 .trimEnd('/')
+        }
+
+        private val LOCAL_HOST = Regex(
+            """(10|192\.168|169\.254|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\..*|.*\.(local|lan|home\.arpa)|[^.]+""",
+            RegexOption.IGNORE_CASE,
+        )
+
+        /** Whether Android 17 treats this address as the local network, which needs a permission. */
+        fun isLocalNetworkUrl(rawUrl: String): Boolean {
+            val host = normalizeBrainBaseUrl(rawUrl).substringAfter("://").substringBefore('/').substringBefore(':')
+            return !host.equals("localhost", ignoreCase = true) && LOCAL_HOST.matches(host)
         }
 
         fun deriveBrainWsUrl(baseUrl: String): String {

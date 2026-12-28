@@ -49,6 +49,7 @@ data class EmbeddedWebRoute(
 @Composable
 fun EmbeddedWebScreen(
     title: String,
+    brain: BrainStatus,
     baseUrl: String,
     path: String,
     oidcIdentity: String,
@@ -97,6 +98,7 @@ fun EmbeddedWebScreen(
                     fontWeight = FontWeight.SemiBold,
                 )
             }
+            BrainStatusLight(brain)
             Text(
                 text = title,
                 color = c.text,

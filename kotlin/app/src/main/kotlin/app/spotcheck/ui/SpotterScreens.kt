@@ -88,15 +88,24 @@ private val DangerColor: Color
     @Composable get() = SpotCheckPalette.colors.danger
 
 @Composable
-private fun ConnectionBadge(
-    connectionState: ConnectionState,
-    onClick: () -> Unit,
-) {
-    val (label, color) = when (connectionState) {
-        ConnectionState.CONNECTED -> "Brain connected" to AccentGreen
-        ConnectionState.CONNECTING -> "Connecting…" to WarnColor
-        ConnectionState.RECONNECTING -> "Reconnecting…" to WarnColor
-        ConnectionState.DISCONNECTED -> "Offline · Tap to connect" to MutedText
+private fun MenuButton(onOpenMenu: () -> Unit) {
+    Text(
+        text = "☰",
+        color = Color.White,
+        fontSize = 22.sp,
+        modifier = Modifier
+            .clickable(onClick = onOpenMenu)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+    )
+}
+
+@Composable
+private fun ConnectionBadge(brain: BrainStatus, onClick: () -> Unit) {
+    val label = if (brain.light == BrainLight.BAD) "${brain.title} · Retry" else brain.title
+    val color = when (brain.light) {
+        BrainLight.GOOD -> AccentGreen
+        BrainLight.WAITING -> MutedText
+        BrainLight.BAD -> DangerColor
     }
     Text(
         text = label,
@@ -119,12 +128,12 @@ private fun ConnectionBadge(
 @Composable
 fun GymLobbyScreen(
     gymName: String,
-    connectionState: ConnectionState,
+    brain: BrainStatus,
     selectedDurationMin: Int?,
     companionLabels: List<String>,
     plannedExercises: List<PlannedExercise>,
     onOpenMenu: () -> Unit,
-    onToggleConnect: () -> Unit,
+    onTapConnection: () -> Unit,
     onSelectDuration: (Int?) -> Unit,
     onStartPlannedWorkout: () -> Unit,
     onStartFreestyleWorkout: () -> Unit,
@@ -173,7 +182,7 @@ fun GymLobbyScreen(
                     )
                 }
             }
-            ConnectionBadge(connectionState = connectionState, onClick = onToggleConnect)
+            ConnectionBadge(brain, onClick = onTapConnection)
         }
 
         // Desired workout duration chips (default 60m)
@@ -332,6 +341,7 @@ fun GymLobbyScreen(
 @Composable
 fun UpNextScreen(
     exercise: PlannedExercise,
+    brain: BrainStatus,
     exerciseIndex: Int,
     totalExercises: Int,
     sessionElapsedSec: Int,
@@ -396,8 +406,11 @@ fun UpNextScreen(
                     )
                 }
             }
-            TextButton(onClick = onEndWorkout) {
-                Text("End Workout", color = Color(0xFFFF8A80), fontFamily = GoogleSansText)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BrainStatusLight(brain)
+                TextButton(onClick = onEndWorkout) {
+                    Text("End Workout", color = Color(0xFFFF8A80), fontFamily = GoogleSansText)
+                }
             }
         }
 
@@ -623,6 +636,8 @@ fun UpNextScreen(
 @Composable
 fun CameraAlignmentScreen(
     exerciseName: String,
+    brain: BrainStatus,
+    onOpenMenu: () -> Unit,
     cameraHint: String,
     primaryFrame: PoseFrame?,
     companionFrame: PoseFrame?,
@@ -654,6 +669,7 @@ fun CameraAlignmentScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            MenuButton(onOpenMenu)
             TextButton(onClick = onBackToSetup) {
                 Text("← Setup", color = Color.White, fontFamily = GoogleSansText)
             }
@@ -665,7 +681,9 @@ fun CameraAlignmentScreen(
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
+            BrainStatusLight(brain)
             if (rearDisplayAvailable) {
                 OutlinedButton(onClick = onToggleRearDisplay) {
                     Text(
@@ -675,8 +693,6 @@ fun CameraAlignmentScreen(
                         fontSize = 12.sp,
                     )
                 }
-            } else {
-                Spacer(modifier = Modifier.width(48.dp))
             }
         }
 
@@ -807,6 +823,8 @@ fun CameraAlignmentScreen(
 @Composable
 fun LiveSetScreen(
     exercise: PlannedExercise,
+    brain: BrainStatus,
+    onOpenMenu: () -> Unit,
     setNumber: Int,
     frame: PoseFrame?,
     repCount: Int,
@@ -835,6 +853,7 @@ fun LiveSetScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            MenuButton(onOpenMenu)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = exercise.name,
@@ -852,7 +871,11 @@ fun LiveSetScreen(
                     fontSize = 13.sp,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BrainStatusLight(brain)
                 if (rearDisplayAvailable) {
                     OutlinedButton(onClick = onToggleRearDisplay) {
                         Text(
@@ -872,6 +895,16 @@ fun LiveSetScreen(
         }
 
         PrivacyBanner()
+
+        if (brain.light != BrainLight.GOOD) {
+            Text(
+                text = "${brain.title}. Reps aren't being counted.",
+                color = brain.light.color,
+                fontFamily = GoogleSansText,
+                fontSize = 15.sp,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
+        }
 
         // Full wireframe viewport
         WireframeCanvas(
@@ -973,7 +1006,11 @@ private fun SaveStatusLine(connectionState: ConnectionState, status: SaveStatus?
     val (text, color) = when {
         failed > 0 -> "${countSets(failed)} couldn't be saved. Details are in the Brain's log." to DangerColor
         connectionState != ConnectionState.CONNECTED && (status == null || pending > 0) ->
-            "Brain disconnected. Can't confirm this set was saved." to DangerColor
+            if (connectionState == ConnectionState.DISCONNECTED) {
+                "Brain disconnected. Can't confirm this set was saved." to DangerColor
+            } else {
+                "Reconnecting to the Brain. This set isn't saved yet." to WarnColor
+            }
         status == null -> "Saving…" to MutedText
         pending > 0 -> "${countSets(pending)} not saved yet. The Brain is still trying." to WarnColor
         else -> "Saved" to AccentGreen
@@ -981,12 +1018,11 @@ private fun SaveStatusLine(connectionState: ConnectionState, status: SaveStatus?
     Text(text = text, color = color, fontFamily = GoogleSansText, fontSize = 13.sp)
 }
 
-private fun countSets(count: Int): String = if (count == 1) "1 set" else "$count sets"
-
 @Composable
 fun RestAndCoachScreen(
     exercise: PlannedExercise,
     connectionState: ConnectionState,
+    brain: BrainStatus,
     saveStatus: SaveStatus?,
     lastSet: CompletedSetSummary,
     hasMoreSets: Boolean,
@@ -1043,8 +1079,11 @@ fun RestAndCoachScreen(
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                 )
             }
-            TextButton(onClick = onRealign) {
-                Text("Re-align", color = SoftTeal, fontFamily = GoogleSansText)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BrainStatusLight(brain)
+                TextButton(onClick = onRealign) {
+                    Text("Re-align", color = SoftTeal, fontFamily = GoogleSansText)
+                }
             }
         }
 

@@ -31,7 +31,7 @@
 | Role | Hardware / OS | Responsibilities |
 |---|---|---|
 | **Brain (Production)** | Headless Debian Linux · Ryzen 7 5700X3D · 32 GB DDR4-3600 · RTX 3060 Ti (8 GB VRAM) · WD Black SN750 NVMe | `SpotCheck.Brain` (.NET 11), PostgreSQL 18, `llama-server` (`Qwen4-35B-A3B` split across 8 GB VRAM + 32 GB RAM + NVMe mmap), CPU `faster-whisper` (STT) + `Piper` (TTS) |
-| **Spotter Mode (`SpotCheck.apk`)** | Pixel 10 Pro Fold (Android 17; `minSdk = 34`) | Hub/gateway to Brain over Tailscale `wss://` (WiFi or cellular), Rear Display Mode (rear 1x camera + gym-mirrored wireframe on outer OLED screen), BTLE central for `0..N` companions, BT headphones (Audio Focus `DUCK`/`PAUSE` with Spotify/YT Music), optional BT shutter remote (`onKeyDown`), one-shot GPS / WiFi SSID gym auto-select |
+| **Spotter Mode (`SpotCheck.apk`)** | Pixel 10 Pro Fold (Android 17; `minSdk = 33`) | Hub/gateway to Brain over Tailscale `wss://` (WiFi or cellular), Rear Display Mode (rear 1x camera + gym-mirrored wireframe on outer OLED screen), BTLE central for `0..N` companions, BT headphones (Audio Focus `DUCK`/`PAUSE` with Spotify/YT Music), optional BT shutter remote (`onKeyDown`), one-shot GPS / WiFi SSID gym auto-select |
 | **Companion Mode (`SpotCheck.apk`)** | Spare Pixel 5 (Android 14 / API 34; no SIM, no WiFi, no OIDC) | Silent headless-style sensor node, pure `#000000` OLED HUD (privacy banner, Bluetooth status, Mode, FPS, Tracking, Upload KB/s, Battery/Temp), front camera (so its screen faces the lifter), MediaPipe Lite @ `480×360` / 15–20 fps, sleeps (`IDLE · 0 fps`) between sets |
 | **Daily Development** | Windows laptop (`D:\SpotCheck` on ReFS Dev Drive) | `.NET 11 SDK (11.0.101)`, Android Studio (`D:\Android\Sdk`, API 34 + API 37), Docker Desktop (local PostgreSQL 18), pointing at Debian `llama-server` or mock responder |
 
@@ -49,12 +49,12 @@ flowchart LR
 
 ## 4. UI Strategy: Native vs. Responsive Web
 
-* **Native Android (Kotlin + Jetpack Compose, `minSdk = 34`):**
+* **Native Android (Kotlin + Jetpack Compose, `minSdk = 33`):**
   * Live workout screen (wireframe `Canvas`, safe-zone framing border, joint-angle color highlights, Rear Display Mode via Jetpack WindowManager `WindowAreaController.transferActivityToWindowArea`).
   * 1-tap mid-workout controls (`Out of Order`, `In Use Right Now`, exercise swap, weight nudge, push-to-talk).
   * BTLE sensor pairing and the silent `#000000` OLED companion telemetry screen.
   * BT shutter remote key interception (`KEYCODE_VOLUME_UP/DOWN` consumed in `onKeyDown` so music volume isn't affected).
-  * **Packaging & 5-Screen CUJ Flow (Unified Single APK):** One unified **`SpotCheck.apk`** with a 2-card first-launch picker (**Spotter Mode** vs. **Companion Mode**), remembered per device. Both modes expose a `☰` `ModalNavigationDrawer` for mode switching, **Light / System / Dark** theme selection, **Gym selection**, managing `0..N` BTLE companions (`+ Add Companion` with 10 s scan timeout + per-companion `✕` force-disconnect), Brain URL, and sign-out. Spotter Mode uses a dedicated **5-screen CUJ flow**:
+  * **Packaging & 5-Screen CUJ Flow (Unified Single APK):** One unified **`SpotCheck.apk`** with a 2-card first-launch picker (**Spotter Mode** vs. **Companion Mode**), remembered per device. Both modes expose a `☰` `ModalNavigationDrawer` on every screen after sign-in, including during a set, for **Brain status** (state, address, sets not saved yet), mode switching, **Light / System / Dark** theme selection, **Gym selection**, managing `0..N` BTLE companions (`+ Add Companion` with 10 s scan timeout + per-companion `✕` force-disconnect), Brain URL, and sign-out. Spotter Mode uses a dedicated **5-screen CUJ flow**:
     1. **Gym Lobby (`CUJ 2`)** — camera off, duration chips (`30m`–`2h`/`Open`), Today's Plan + Freestyle/One-Off, Companion status.
     2. **Up Next / Setup (`CUJ 3a`)** — session clock, load stepper with 1-tap **`lb`/`kg` toggle**, optional **Watch demo & form cues** modal, `In Use` / `Out of Order` / `+ Pick One-Off Exercise`.
     3. **Camera Alignment (`CUJ 3b`)** — `#000000` OLED single or dual Primary + Companion wireframe with auto `Front`/`Side` estimation and Rear Display toggle. *Full body locked* needs one side of the body visible from shoulder to ankle on every connected phone, and clears one second after a phone loses the lifter. The companion's own *Tracking* line uses the same whole-body rule. *Sign out* saves a set in progress, ends the workout, and clears all account and workout state, so the next person starts in the Gym Lobby.
@@ -232,14 +232,16 @@ To tune thresholds and replay real sets, the Brain can record the raw pose frame
 Gym WiFi and cellular connections frequently drop for 2–15 seconds (concrete walls, WiFi ↔ LTE handoffs). SpotCheck handles disconnects across three tiers without losing reps or leaving music stuck:
 
 ### Short Blip (1–5s jitter / packet drop)
-* **Local UX unaffected:** Wireframe rendering on `SpotCheck.apk` and the local BTLE link from `SpotCheck Companion` run entirely on-device—never interrupt with modal dialogs (show only a subtle corner `Reconnecting` dot).
+* **Local UX unaffected:** Wireframe rendering on `SpotCheck.apk` and the local BTLE link from `SpotCheck Companion` run entirely on-device—never interrupt with modal dialogs. Every screen that uses the Brain shows a status light (green, amber, or red with an exclamation mark) that explains itself when tapped, and Live Set adds one line whenever reps aren't being counted.
 * **Bounded replay + stale cue suppression:** Buffer only ~5–10s of recent `PoseFrame`s (~30–60 KB) so rep counting can catch up cleanly, while **suppressing any `CoachCue` whose `frame_ts_delta_ms` is >1.5s stale** (never speak *"Knees out!"* after the bar is racked).
 * **Audio Focus safety valve:** If an `AudioCueChunk` Opus stream stalls for >1.5s before `FinalChunk`, discard the partial clip and immediately abandon Android Audio Focus so Spotify/YT Music never stays paused or ducked.
 
 ### Medium Drop (5–30s: WiFi ↔ LTE handoff or dead corner)
-* **Immediate reconnect:** Android `ConnectivityManager.NetworkCallback` triggers reconnect on network changes with jittered backoff (`0.5s → 1s → 2s → 4s → max 10s`).
+* **Immediate reconnect:** From *Start Workout* until *End Workout*, the phone reconnects by itself with jittered backoff (`0.5s → 1s → 2s → 4s → max 10s`), and at once when Android's `ConnectivityManager.NetworkCallback` reports a network. A 5-second ping notices a dead link within about 10 seconds. It stops only if the Brain refuses the account (`401`/`403`). If the Brain restarted during a set, the phone starts that set again there; reps counted before the restart are lost.
+* **Lobby status:** The Gym Lobby checks `GET /health` every 10 seconds and shows *Brain ready* or *Can't reach Brain*. It does not connect, because connecting opens a workout.
+* **Home-network permission:** Android 17 silently blocks local addresses for apps that target it, so the phone asks for `ACCESS_LOCAL_NETWORK` (the *Nearby devices* group) before using a local Brain address. A USB-forwarded `127.0.0.1` address does not need it.
 * **Session resume:** `RegisterSessionRequest` reattaches the signed-in account to its in-memory `ManagedUserSession` if it was active within the last **15 minutes** (the same limit the stale-session sweeper uses); otherwise a new workout starts. A dropped socket never ends a workout; only `EndSessionRequest` or the idle limit does. After `EndSessionRequest`, the next `RegisterSessionRequest` starts a new workout with its own start time. *(`resume_session_id` is reserved in the protocol but not used yet.)*
-* **Reliable control outbox:** State-changing requests (`StartSet`, `EndSet`, `EquipmentStatus`) include `client_timestamp_ms` + `correlation_id` and retry from a local outbox on reconnect so BT-remote presses during a dead zone still record accurate temporal ranges.
+* **Reliable control outbox:** State-changing requests (`StartSet`, `EndSet`) include `client_timestamp_ms` + `correlation_id`. The phone keeps each one until the Brain answers it and sends it again after a reconnect, so BT-remote presses during a dead zone still record accurate temporal ranges. The outbox is in memory only: ending the workout or closing the app while offline discards it.
 
 ### Extended Dead Zone (Minutes offline)
 * Live wireframe framing and manual set/weight/RPE logging continue in a local Android outbox and sync when connectivity returns.
@@ -266,7 +268,7 @@ Gym WiFi and cellular connections frequently drop for 2–15 seconds (concrete w
    * **Designed, not built yet** (described above as part of the target design):
      * **Exercises:** only `back_squat` has a definition. The `duration` and `cardio` tracking modes and freeform logging of undefined exercises are not implemented.
      * **Phone:** automatic gym selection by WiFi/GPS (the Brain's `/api/gyms/match` is ready), saving `Out of Order` / `In Use` from the workout screen, live workout plans, alignment arrows and headphone cues, tilt check, rep chimes, and recorded voice.
-     * **Network:** automatic reconnect, frame replay, stale-cue suppression, and the offline outbox. After a drop, reconnect from the Gym Lobby.
+     * **Network:** frame replay (reps done while disconnected are not counted), stale-cue suppression, and an outbox that survives ending the workout or closing the app.
      * **Coaching:** using goals, injuries and coaching style in rules or prompts, calculated rest targets, ending a set after inactivity, LLM function calling, Opus/Piper speech, and speech-to-text.
 2. **Next — End-to-End Live Workout & Voice Coaching:** Live dual-camera (tripods + BT remote) → Brain → Postgres 18 workout run; tripod tilt-level check in Alignment Mode; Push-to-Talk voice recording/STT + Opus 24–32 kb/s `AudioCueChunk` playback.
 3. **Next — Web Dashboards & Program Planner (`typescript/spotcheck-web/`):** Postgres 18 temporal progress charts (e1RM, volume, depth/ROM, symmetry) and training block editor.
