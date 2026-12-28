@@ -635,8 +635,8 @@ fun CameraAlignmentScreen(
     onToggleRearDisplay: () -> Unit,
     onReadyForSet: () -> Unit,
 ) {
-    val primaryLocked = primaryFrame?.isTargetLocked == true
-    val companionLocked = !hasCompanion || companionFrame?.isTargetLocked == true
+    val primaryLocked = primaryFrame?.isFullBodyVisible == true
+    val companionLocked = !hasCompanion || companionFrame?.isFullBodyVisible == true
     val allAligned = primaryLocked && companionLocked
 
     Column(
@@ -679,6 +679,8 @@ fun CameraAlignmentScreen(
                 Spacer(modifier = Modifier.width(48.dp))
             }
         }
+
+        PrivacyBanner()
 
         // Single or Dual wireframe viewport
         if (!hasCompanion) {
@@ -749,7 +751,7 @@ fun CameraAlignmentScreen(
                     )
                     Text(
                         text = "Companion · ${estimateCameraAngleTag(companionFrame)}",
-                        color = if (companionFrame?.isTargetLocked == true) AccentGreen else Color(0xFFFFC107),
+                        color = if (companionLocked) AccentGreen else Color(0xFFFFC107),
                         fontFamily = GoogleSansText,
                         fontSize = 11.sp,
                         modifier = Modifier
@@ -868,6 +870,8 @@ fun LiveSetScreen(
                 }
             }
         }
+
+        PrivacyBanner()
 
         // Full wireframe viewport
         WireframeCanvas(

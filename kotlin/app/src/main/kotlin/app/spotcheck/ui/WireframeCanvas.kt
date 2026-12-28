@@ -36,7 +36,7 @@ fun WireframeCanvas(
     Canvas(modifier = modifier) {
         if (showSafeZone) {
             val inset = 12.dp.toPx()
-            val inSafeZone = frame != null && frame.isTargetLocked
+            val inSafeZone = frame != null && frame.isFullBodyVisible
             drawRect(
                 color = if (inSafeZone) Color(0x6660A5FA) else Color(0x66F2C14E),
                 topLeft = Offset(inset, inset),

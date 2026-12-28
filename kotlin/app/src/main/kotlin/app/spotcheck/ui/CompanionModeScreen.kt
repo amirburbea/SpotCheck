@@ -19,13 +19,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.spotcheck.ble.BleSensorMode
 import app.spotcheck.ble.PeripheralState
+import app.spotcheck.companion.BodyView
 
 @Composable
 fun CompanionModeScreen(
     bleState: PeripheralState,
     mode: BleSensorMode,
     fps: Int,
-    locked: Boolean,
+    bodyView: BodyView,
     bytesPerSec: Int,
     batteryPct: Int,
     tempC: Float,
@@ -49,6 +50,12 @@ fun CompanionModeScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         )
 
+        PrivacyBanner(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 56.dp),
+        )
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -58,7 +65,7 @@ fun CompanionModeScreen(
         ) {
             Text(
                 text = "SpotCheck Companion",
-                color = Color(0xFF4CAF50),
+                color = Color(0xFF60A5FA),
                 fontFamily = GoogleSansDisplay,
                 fontWeight = FontWeight.Medium,
                 fontSize = 18.sp,
@@ -85,7 +92,12 @@ fun CompanionModeScreen(
                 fontSize = 14.sp,
             )
             Text(
-                text = if (locked) "Tracking: Locked" else "Tracking: Standby",
+                text = when {
+                    mode == BleSensorMode.IDLE -> "Tracking: Standby"
+                    bodyView == BodyView.FULL -> "Tracking: Full body in view"
+                    bodyView == BodyView.PARTIAL -> "Tracking: Step back, need shoulders to ankles"
+                    else -> "Tracking: No one in view"
+                },
                 color = Color(0xFF9E9E9E),
                 fontFamily = GoogleSansText,
                 fontSize = 14.sp,

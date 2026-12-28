@@ -42,6 +42,21 @@ data class PoseFrame(
     val hasWorld: Boolean get() = (flags and PoseFrameFlags.HAS_WORLD) != 0
     val isTargetLocked: Boolean get() = (flags and PoseFrameFlags.TARGET_LOCKED) != 0
 
+    /**
+     * True when at least one side of the body is visible from shoulder to ankle.
+     * One side is enough because in a side view the body hides its own far side.
+     */
+    val isFullBodyVisible: Boolean
+        get() = isTargetLocked && (isVisible(LEFT_SIDE_JOINTS) || isVisible(RIGHT_SIDE_JOINTS))
+
+    /** Visibility of shoulder, hip, knee and ankle on each side, for debug logs. */
+    fun describeBodyVisibility(): String {
+        fun side(joints: IntArray) = joints.joinToString("/") { "%.2f".format(imageLandmarks[it].visibility) }
+        return "fullBody=$isFullBodyVisible L=${side(LEFT_SIDE_JOINTS)} R=${side(RIGHT_SIDE_JOINTS)}"
+    }
+
+    private fun isVisible(joints: IntArray): Boolean = joints.all { imageLandmarks[it].visibility >= MIN_JOINT_VISIBILITY }
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is PoseFrame) return false
@@ -69,6 +84,11 @@ data class PoseFrame(
 
     companion object {
         const val LANDMARK_COUNT: Int = 33
+        const val MIN_JOINT_VISIBILITY: Float = 0.55f
+
+        // Shoulder, hip, knee, ankle.
+        private val LEFT_SIDE_JOINTS = intArrayOf(11, 23, 25, 27)
+        private val RIGHT_SIDE_JOINTS = intArrayOf(12, 24, 26, 28)
         const val HEADER_SIZE: Int = 12
         const val IMAGE_SECTION_SIZE: Int = LANDMARK_COUNT * 3 // 99 bytes
         const val WORLD_SECTION_SIZE: Int = LANDMARK_COUNT * 6 // 198 bytes

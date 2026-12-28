@@ -1,7 +1,13 @@
 package app.spotcheck.ui
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import app.spotcheck.protocol.PoseFrame
-
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 enum class WeightUnit(val label: String, val step: Double) {
@@ -139,6 +145,17 @@ val DefaultAlphaExercises: List<PlannedExercise> = listOf(
         isFirstTime = false,
     ),
 )
+
+/** Returns [frame] until no newer one has arrived for a second, so a lifter who left stops showing as tracked. */
+@Composable
+fun rememberLiveFrame(frame: PoseFrame?): PoseFrame? {
+    var expired by remember { mutableStateOf<PoseFrame?>(null) }
+    LaunchedEffect(frame) {
+        delay(1_000)
+        expired = frame
+    }
+    return frame.takeUnless { it === expired }
+}
 
 /**
  * Simple helper to estimate whether a PoseFrame looks roughly "Front" vs "Side" based on

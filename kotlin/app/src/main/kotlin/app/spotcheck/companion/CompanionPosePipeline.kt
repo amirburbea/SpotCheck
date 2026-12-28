@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.os.SystemClock
+import android.util.Log
 import android.util.Size
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
@@ -29,6 +30,9 @@ import kotlinx.coroutines.flow.StateFlow
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
+/** How much of the lifter the companion camera can see. */
+enum class BodyView { NONE, PARTIAL, FULL }
+
 /**
  * Low-power silent sensor pose pipeline used when SpotCheck runs in Companion Mode.
  * - ImageAnalysis ONLY (no Preview, no VideoCapture)
@@ -47,8 +51,8 @@ class CompanionPosePipeline(
     private val _fps = MutableStateFlow(0)
     val fps: StateFlow<Int> = _fps
 
-    private val _targetLocked = MutableStateFlow(false)
-    val targetLocked: StateFlow<Boolean> = _targetLocked
+    private val _bodyView = MutableStateFlow(BodyView.NONE)
+    val bodyView: StateFlow<BodyView> = _bodyView
 
     @Volatile private var stopped = false
     @Volatile private var mode = BleSensorMode.IDLE
@@ -68,7 +72,7 @@ class CompanionPosePipeline(
         minFrameIntervalMs = if (newMode == BleSensorMode.IDLE) Long.MAX_VALUE else (1000L / clamped)
         if (newMode == BleSensorMode.IDLE) {
             _fps.value = 0
-            _targetLocked.value = false
+            _bodyView.value = BodyView.NONE
         }
     }
 
@@ -108,7 +112,8 @@ class CompanionPosePipeline(
             analysis = imgAnalysis
 
             p.unbindAll()
-            p.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, imgAnalysis)
+            // Front camera, so the companion's screen (tracking status, privacy banner) faces the lifter.
+            p.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_FRONT_CAMERA, imgAnalysis)
         }, ContextCompat.getMainExecutor(context))
     }
 
@@ -183,13 +188,12 @@ class CompanionPosePipeline(
 
         val poses = result.landmarks()
         if (poses.isEmpty()) {
-            _targetLocked.value = false
+            _bodyView.value = BodyView.NONE
             return
         }
 
         val lms = poses[0]
         if (lms.size < PoseFrame.LANDMARK_COUNT) return
-        _targetLocked.value = true
 
         val imageLm = Array(PoseFrame.LANDMARK_COUNT) { i ->
             val lm = lms[i]
@@ -223,6 +227,10 @@ class CompanionPosePipeline(
             imageLandmarks = imageLm,
             worldLandmarks = worldLm,
         )
+        _bodyView.value = if (frame.isFullBodyVisible) BodyView.FULL else BodyView.PARTIAL
+        if (frame.frameSeq.toInt() % 20 == 0) {
+            Log.d("SpotCheckPose", "companion ${frame.describeBodyVisibility()}")
+        }
         onPoseFrame(frame)
     }
 

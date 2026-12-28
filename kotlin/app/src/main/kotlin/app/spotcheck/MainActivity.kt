@@ -97,6 +97,7 @@ import app.spotcheck.ui.UpNextScreen
 import app.spotcheck.ui.WeightUnit
 import app.spotcheck.ui.displayToKg
 import app.spotcheck.ui.kgToDisplay
+import app.spotcheck.ui.rememberLiveFrame
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -279,6 +280,7 @@ class MainActivity : FragmentActivity() {
                             bleHub.setAllCompanionsMode(BleSensorMode.ACTIVE, 15)
                         } else if (!isSetActive) {
                             bleHub.setAllCompanionsMode(BleSensorMode.IDLE, 0)
+                            latestCompanionFrame = null
                         }
                     }
                 }
@@ -667,11 +669,7 @@ class MainActivity : FragmentActivity() {
                                     colors = itemColors,
                                     onClick = {
                                         uiScope.launch { drawerState.close() }
-                                        brainClient.disconnect()
-                                        poseSource?.stop()
-                                        poseSource = null
-                                        isSetActive = false
-                                        authManager.signOut()
+                                        signOutAndReset()
                                     },
                                 )
                             }
@@ -701,7 +699,8 @@ class MainActivity : FragmentActivity() {
                                 }
                             } else {
                             val activeSource = poseSource
-                            val frame = activeSource?.latestFrame?.collectAsState()?.value
+                            val frame = rememberLiveFrame(activeSource?.latestFrame?.collectAsState()?.value)
+                            val companionFrame = rememberLiveFrame(latestCompanionFrame)
                             val fps = (activeSource as? CameraXMediaPipePoseSource)?.fps?.collectAsState()?.value ?: 20
                             val connState by brainClient.connectionState.collectAsState()
                             val saveStatus by brainClient.saveStatus.collectAsState()
@@ -784,7 +783,7 @@ class MainActivity : FragmentActivity() {
                                     exerciseName = currentExercise.name,
                                     cameraHint = currentExercise.cameraHint,
                                     primaryFrame = frame,
-                                    companionFrame = latestCompanionFrame,
+                                    companionFrame = companionFrame,
                                     hasCompanion = peers.isNotEmpty(),
                                     lensLabel = if (useRearCamera) "Rear 1x" else "Front",
                                     fps = fps,
@@ -926,14 +925,14 @@ class MainActivity : FragmentActivity() {
                             val bleState by blePeripheral.state.collectAsState()
                             val control by blePeripheral.control.collectAsState()
                             val fps by companionPipeline.fps.collectAsState()
-                            val locked by companionPipeline.targetLocked.collectAsState()
+                            val bodyView by companionPipeline.bodyView.collectAsState()
                             val bytesPerSec by blePeripheral.bytesPerSec.collectAsState()
 
                             CompanionModeScreen(
                                 bleState = bleState,
                                 mode = control.mode,
                                 fps = fps,
-                                locked = locked,
+                                bodyView = bodyView,
                                 bytesPerSec = bytesPerSec,
                                 batteryPct = batteryPct,
                                 tempC = tempC,
@@ -1092,6 +1091,42 @@ class MainActivity : FragmentActivity() {
                 brainSetupError = err.message ?: "Could not connect to SpotCheck Brain."
             }
         }
+    }
+
+    /**
+     * Ends the workout and forgets everything tied to this account, because someone else may sign in next.
+     * A set in progress is ended first so its reps are saved.
+     */
+    private fun signOutAndReset() {
+        if (isSetActive) brainClient.endSet()
+        if (spotterStep != SpotterStep.LOBBY) brainClient.endSession()
+        brainClient.disconnect()
+        bleHub.setAllCompanionsMode(BleSensorMode.IDLE, 0)
+        poseSource?.stop()
+        poseSource = null
+        latestCompanionFrame = null
+
+        isSetActive = false
+        spotterStep = SpotterStep.LOBBY
+        currentExerciseIndex = 0
+        currentSetNumber = 1
+        repCount = 0
+        sessionElapsedSec = 0
+        setElapsedSec = 0
+        restElapsedSec = 0
+        lastCompletedSet = null
+        lastCueText = null
+        highlightJoints = emptySet()
+        showInstructionsDialog = false
+        showExercisePickerDialog = false
+
+        workoutExercises = DefaultAlphaExercises
+        selectedDurationMin = 60
+        availableGyms = emptyList()
+        selectedGymName = "No gym selected"
+        hubProfile = null
+        activeWebRoute = null
+        authManager.signOut()
     }
 
     private suspend fun bootstrapHubAfterSignIn() {

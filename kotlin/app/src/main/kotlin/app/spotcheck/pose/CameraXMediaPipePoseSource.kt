@@ -276,7 +276,7 @@ class CameraXMediaPipePoseSource(
         if (frame.frameSeq.toInt() % 20 == 0) {
             Log.d(
                 "SpotCheckPose",
-                "rot=$lastRotationDegrees rear=$useRearCamera " +
+                "rot=$lastRotationDegrees rear=$useRearCamera ${frame.describeBodyVisibility()} " +
                     "nose=(${"%.2f".format(imageLm[0].x)},${"%.2f".format(imageLm[0].y)}) " +
                     "LSh=(${"%.2f".format(imageLm[11].x)},${"%.2f".format(imageLm[11].y)}) " +
                     "RSh=(${"%.2f".format(imageLm[12].x)},${"%.2f".format(imageLm[12].y)}) " +
