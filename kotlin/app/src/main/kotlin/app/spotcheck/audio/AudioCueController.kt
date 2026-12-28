@@ -34,6 +34,8 @@ class AndroidAudioCueController(context: Context) : AudioCueController {
                     .build(),
             )
             ready = true
+            // Pre-warm the TTS engine so the first "Go" cue has minimal cold-start latency.
+            tts.playSilentUtterance(1L, TextToSpeech.QUEUE_ADD, "lead-warmup")
         }
     }.apply {
         setOnUtteranceProgressListener(object : UtteranceProgressListener() {

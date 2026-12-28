@@ -393,7 +393,7 @@ class MainActivity : FragmentActivity() {
             // Brief "Go" banner flash right as the set begins
             LaunchedEffect(showGoBanner) {
                 if (showGoBanner) {
-                    delay(850)
+                    delay(1_500)
                     showGoBanner = false
                 }
             }
