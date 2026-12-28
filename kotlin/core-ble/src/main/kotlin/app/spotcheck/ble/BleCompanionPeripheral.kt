@@ -26,12 +26,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.security.SecureRandom
 
-enum class PeripheralState { STOPPED, ADVERTISING, CONNECTED }
+enum class PeripheralState { STOPPED, BLUETOOTH_OFF, ADVERTISING, CONNECTED }
 
 /**
  * BTLE GATT Server + Advertiser for SpotCheck Companion (Pixel 5).
  * Streams single-packet 310-byte PoseFrames and responds immediately to monotonic clock-sync pings.
+ * Between [start] and [stop] it comes back by itself whenever Bluetooth does.
  */
 @SuppressLint("MissingPermission")
 class BleCompanionPeripheral(
@@ -59,6 +61,14 @@ class BleCompanionPeripheral(
     @Volatile private var poseNotificationsEnabled = false
     @Volatile private var lastHubActivityMonoMs = 0L
     private var watchdogJob: Job? = null
+    private var retryJob: Job? = null
+    @Volatile private var wanted = false
+    private val bluetoothSwitch = BluetoothSwitch(context) { isOn ->
+        if (wanted) {
+            closeServer()
+            if (isOn) openServer() else _state.value = PeripheralState.BLUETOOTH_OFF
+        }
+    }
 
     private var rateWindowStartMs = SystemClock.elapsedRealtime()
     private var rateWindowBytes = 0
@@ -69,7 +79,12 @@ class BleCompanionPeripheral(
         }
 
         override fun onStartFailure(errorCode: Int) {
-            _state.value = PeripheralState.STOPPED
+            if (errorCode == ADVERTISE_FAILED_ALREADY_STARTED) {
+                onStartSuccess(null)
+                return
+            }
+            Log.w("SpotCheckBle", "Advertising failed: errorCode=$errorCode; retrying")
+            retryLater()
         }
     }
 
@@ -141,10 +156,22 @@ class BleCompanionPeripheral(
     }
 
     fun start() {
-        val adapter = btManager.adapter ?: return
-        if (!adapter.isEnabled) return
+        wanted = true
+        openServer()
+    }
 
-        val server = btManager.openGattServer(context, gattCallback) ?: return
+    private fun openServer() {
+        if (gattServer != null) return
+        if (btManager.adapter?.isEnabled != true) {
+            _state.value = PeripheralState.BLUETOOTH_OFF
+            return
+        }
+
+        val server = runCatching { btManager.openGattServer(context, gattCallback) }.getOrNull()
+        if (server == null) {
+            retryLater()
+            return
+        }
         gattServer = server
 
         val service = BluetoothGattService(
@@ -190,7 +217,24 @@ class BleCompanionPeripheral(
         service.addCharacteristic(controlChar)
         service.addCharacteristic(clockChar)
         server.addService(service)
+        startAdvertising()
+    }
 
+    /** Bluetooth can refuse for a moment, for example right after it is turned on. */
+    private fun retryLater() {
+        _state.value = PeripheralState.STOPPED
+        retryJob?.cancel()
+        retryJob = scope.launch {
+            delay(RETRY_DELAY_MS)
+            if (wanted && connectedHub == null) {
+                closeServer()
+                openServer()
+            }
+        }
+    }
+
+    private fun startAdvertising() {
+        val adapter = btManager.adapter ?: return
         advertiser = adapter.bluetoothLeAdvertiser
         val settings = AdvertiseSettings.Builder()
             .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
@@ -202,6 +246,7 @@ class BleCompanionPeripheral(
         val data = AdvertiseData.Builder()
             .setIncludeDeviceName(false)
             .addServiceUuid(ParcelUuid(SpotCheckBleContract.SERVICE_UUID))
+            .addManufacturerData(SpotCheckBleContract.COMPANION_ID_MANUFACTURER, companionId())
             .build()
 
         // Put device name in the 31-byte Scan Response so the hub reliably sees "Pixel 5".
@@ -209,7 +254,21 @@ class BleCompanionPeripheral(
             .setIncludeDeviceName(true)
             .build()
 
-        advertiser?.startAdvertising(settings, data, scanResponse, advertiseCallback)
+        runCatching { advertiser?.startAdvertising(settings, data, scanResponse, advertiseCallback) }
+            .onFailure { retryLater() }
+    }
+
+    /** Random, and replaced after half a day, so it survives an app restart mid-workout but cannot track the phone. */
+    private fun companionId(): ByteArray {
+        val prefs = context.getSharedPreferences("spotcheck_ble", Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val saved = prefs.getString("companion_id", null)
+        if (saved != null && now - prefs.getLong("companion_id_at", 0L) in 0 until COMPANION_ID_LIFETIME_MS) {
+            return saved.hexToByteArray()
+        }
+        val fresh = ByteArray(SpotCheckBleContract.COMPANION_ID_BYTES).also { SecureRandom().nextBytes(it) }
+        prefs.edit().putString("companion_id", fresh.toHexString()).putLong("companion_id_at", now).apply()
+        return fresh
     }
 
     fun sendPoseFrame(frame: PoseFrame): Boolean {
@@ -232,6 +291,19 @@ class BleCompanionPeripheral(
     }
 
     fun stop() {
+        wanted = false
+        closeServer()
+        _state.value = PeripheralState.STOPPED
+    }
+
+    fun close() {
+        stop()
+        bluetoothSwitch.close()
+    }
+
+    private fun closeServer() {
+        retryJob?.cancel()
+        retryJob = null
         watchdogJob?.cancel()
         watchdogJob = null
         runCatching { advertiser?.stopAdvertising(advertiseCallback) }
@@ -243,7 +315,6 @@ class BleCompanionPeripheral(
         connectedHub = null
         poseNotificationsEnabled = false
         _control.value = BleSensorControlPacket(BleSensorMode.IDLE, 0)
-        _state.value = PeripheralState.STOPPED
         _bytesPerSec.value = 0
     }
 
@@ -271,12 +342,19 @@ class BleCompanionPeripheral(
         poseNotificationsEnabled = false
         _control.value = BleSensorControlPacket(BleSensorMode.IDLE, 0)
         _bytesPerSec.value = 0
-        if (gattServer != null) _state.value = PeripheralState.ADVERTISING
+        if (gattServer != null) {
+            // Some phones stop advertising once connected, so start again to be found.
+            _state.value = PeripheralState.STOPPED
+            runCatching { advertiser?.stopAdvertising(advertiseCallback) }
+            startAdvertising()
+        }
     }
 
     companion object {
         private const val WATCHDOG_CHECK_MS = 5_000L
         private const val HUB_SILENCE_TIMEOUT_MS = 25_000L
+        private const val RETRY_DELAY_MS = 2_000L
+        private const val COMPANION_ID_LIFETIME_MS = 12 * 60 * 60_000L
     }
 
     private fun trackRate(bytes: Int) {

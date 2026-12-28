@@ -18,6 +18,14 @@ object SpotCheckBleContract {
     val CCCD_UUID: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
 
     const val REQUESTED_MTU: Int = 517
+
+    /**
+     * Manufacturer data carrying the companion's 4-byte random ID. A phone's Bluetooth address changes each time it
+     * starts advertising, so the primary phone uses this to recognise a companion that comes back.
+     * 0xFFFF is the company ID reserved for uses without an assigned one.
+     */
+    const val COMPANION_ID_MANUFACTURER: Int = 0xFFFF
+    const val COMPANION_ID_BYTES: Int = 4
 }
 
 enum class BleSensorMode(val code: Byte) {

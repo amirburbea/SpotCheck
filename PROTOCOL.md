@@ -103,6 +103,8 @@ All multi-byte values are **little-endian**. Every phone transforms landmarks in
 
 The companion phone advertises a custom SpotCheck GATT service, and the primary phone connects and requests MTU 517. All values are **little-endian**.
 
+The advertisement also carries manufacturer data under company ID `0xFFFF` (reserved for uses without an assigned one): a **4-byte random companion ID**, kept across app restarts and replaced when advertising starts more than 12 hours after it was created. The primary phone uses it to recognise a paired companion that returns with a new Bluetooth address. It is not a secret and does not authenticate the companion. Companions that don't send it are recognised by address only.
+
 | Name | UUID |
 |---|---|
 | Service | `5907c4ec-0001-4a5b-8d10-5907c4ec0001` |
@@ -113,5 +115,5 @@ The companion phone advertises a custom SpotCheck GATT service, and the primary 
 
 * **`POSE_FRAME_NOTIFY` (Notify):** Streams the exact **310-byte `PoseFrame`** (`MessageType = 201`) in a single BLE notification. Primary assigns the `cameraSlot`, moves `tsDeltaMs` onto its own `elapsedRealtime()` clock, then converts it to the Brain's session time before forwarding.
 * **`SENSOR_CONTROL_WRITE` (Write):** Receives 2 bytes: `mode (u8: 0 = IDLE, 1 = ACTIVE, 2 = ALIGNING)` and `targetFps (u8)`. The app currently uses `ACTIVE` at 15 fps while aligning; `ALIGNING` is reserved.
-* **`CLOCK_SYNC_RW` (Write + Notify):** 12-byte `BleClockPing(seq: i32, primaryMonoMs: i64)` → 20-byte `BleClockPong(seq: i32, primaryMonoMs: i64, companionMonoMs: i64)` using `SystemClock.elapsedRealtime()`. Sent 5× on connect, then every 10 seconds, which also serves as the heartbeat. Primary uses the minimum-RTT sample. Either side treats 25 seconds of silence as a lost connection.
+* **`CLOCK_SYNC_RW` (Write + Notify):** 12-byte `BleClockPing(seq: i32, primaryMonoMs: i64)` → 20-byte `BleClockPong(seq: i32, primaryMonoMs: i64, companionMonoMs: i64)` using `SystemClock.elapsedRealtime()`. Sent 5× on connect, then every 2.5 seconds while idle and every 10 seconds while streaming, which also serves as the heartbeat. Primary uses the minimum-RTT sample. The primary phone treats 8 seconds of silence as a lost connection, and the companion 25 seconds. While a companion should be streaming but isn't, the primary phone pings it about every 3 seconds.
 * **`ALIGN_TILT_NOTIFY` (Notify, Alignment Mode only, planned):** The UUID is reserved but the companion doesn't expose it yet. Design: 2-byte signed `int8` (`rollDeg`, `pitchDeg`) at ~5 Hz while aligning so the primary phone can show tripod level status without enlarging live `PoseFrame`s.

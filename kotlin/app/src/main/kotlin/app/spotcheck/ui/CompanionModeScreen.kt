@@ -74,7 +74,8 @@ fun CompanionModeScreen(
                 text = when (bleState) {
                     PeripheralState.CONNECTED -> "Bluetooth: Connected"
                     PeripheralState.ADVERTISING -> "Bluetooth: Ready to pair"
-                    PeripheralState.STOPPED -> "Bluetooth: Stopped"
+                    PeripheralState.BLUETOOTH_OFF -> "Bluetooth is off. Turn it on to connect."
+                    PeripheralState.STOPPED -> "Bluetooth: Starting…"
                 },
                 color = if (bleState == PeripheralState.CONNECTED) Color(0xFF81C784) else Color(0xFF757575),
                 fontFamily = GoogleSansText,

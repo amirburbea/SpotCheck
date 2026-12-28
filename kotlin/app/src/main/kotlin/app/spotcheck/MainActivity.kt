@@ -1,6 +1,7 @@
 package app.spotcheck
 
 import android.Manifest
+import android.bluetooth.BluetoothAdapter
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
@@ -185,7 +186,21 @@ class MainActivity : FragmentActivity() {
     private val requestHubBlePerms = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { results ->
-        if (results.values.all { it }) bleHub.startScanForCompanion()
+        if (results.values.all { it }) pairCompanion()
+    }
+
+    private val requestBluetoothOn = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == RESULT_OK) bleHub.startScanForCompanion()
+    }
+
+    private fun pairCompanion() {
+        if (bleHub.isBluetoothOn) {
+            bleHub.startScanForCompanion()
+        } else {
+            requestBluetoothOn.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+        }
     }
 
     private val requestCompanionPerms = registerForActivityResult(
@@ -555,7 +570,7 @@ class MainActivity : FragmentActivity() {
 
                             if (appMode == AppMode.SPOTTER) {
                                 val companionState by bleHub.linkState.collectAsState()
-                                val peers by bleHub.connectedPeers.collectAsState()
+                                val companions by bleHub.companions.collectAsState()
 
                                 HorizontalDivider(
                                     color = palette.border,
@@ -672,14 +687,14 @@ class MainActivity : FragmentActivity() {
                                             Manifest.permission.BLUETOOTH_CONNECT,
                                         )
                                         if (blePerms.all(::hasPermission)) {
-                                            bleHub.startScanForCompanion()
+                                            pairCompanion()
                                         } else {
                                             requestHubBlePerms.launch(blePerms)
                                         }
                                     },
                                 )
 
-                                for (peer in peers) {
+                                for (companion in companions) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -688,8 +703,8 @@ class MainActivity : FragmentActivity() {
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            text = peer.label,
-                                            color = palette.text,
+                                            text = if (companion.isConnected) companion.label else "${companion.label} · Reconnecting…",
+                                            color = if (companion.isConnected) palette.text else palette.muted,
                                             fontFamily = GoogleSansText,
                                             fontSize = 14.sp,
                                         )
@@ -698,7 +713,7 @@ class MainActivity : FragmentActivity() {
                                             color = palette.danger,
                                             fontSize = 16.sp,
                                             modifier = Modifier
-                                                .clickable { bleHub.disconnectPeer(peer.address) }
+                                                .clickable { bleHub.disconnectPeer(companion.key) }
                                                 .padding(horizontal = 8.dp, vertical = 4.dp),
                                         )
                                     }
@@ -800,7 +815,8 @@ class MainActivity : FragmentActivity() {
                             val frame = rememberLiveFrame(activeSource?.latestFrame?.collectAsState()?.value)
                             val companionFrame = rememberLiveFrame(latestCompanionFrame)
                             val fps = (activeSource as? CameraXMediaPipePoseSource)?.fps?.collectAsState()?.value ?: 20
-                            val peers by bleHub.connectedPeers.collectAsState()
+                            val companions by bleHub.companions.collectAsState()
+                            val connectedCompanions = companions.filter { it.isConnected }
                             val rearAvail by rearDisplay.isAvailable.collectAsState()
                             val rearActive by rearDisplay.isActive.collectAsState()
                             val currentExercise = workoutExercises[currentExerciseIndex.coerceIn(0, workoutExercises.lastIndex)]
@@ -810,7 +826,8 @@ class MainActivity : FragmentActivity() {
                                     gymName = selectedGymName,
                                     brain = brain,
                                     selectedDurationMin = selectedDurationMin,
-                                    companionLabels = peers.map { it.label },
+                                    companionLabels = connectedCompanions.map { it.label },
+                                    missingCompanionLabels = companions.filter { !it.isConnected }.map { it.label },
                                     plannedExercises = workoutExercises,
                                     onOpenMenu = { uiScope.launch { drawerState.open() } },
                                     onTapConnection = { withNetworkAccess(brainBaseUrl) { reachabilityCheck++ } },
@@ -843,7 +860,7 @@ class MainActivity : FragmentActivity() {
                                     totalExercises = workoutExercises.size,
                                     sessionElapsedSec = sessionElapsedSec,
                                     targetDurationMin = selectedDurationMin,
-                                    companionCount = peers.size,
+                                    companionCount = connectedCompanions.size,
                                     onOpenMenu = { uiScope.launch { drawerState.open() } },
                                     onEndWorkout = {
                                         isSetActive = false
@@ -873,7 +890,7 @@ class MainActivity : FragmentActivity() {
                                     cameraHint = currentExercise.cameraHint,
                                     primaryFrame = frame,
                                     companionFrame = companionFrame,
-                                    hasCompanion = peers.isNotEmpty(),
+                                    hasCompanion = connectedCompanions.isNotEmpty(),
                                     lensLabel = if (useRearCamera) "Rear 1x" else "Front",
                                     fps = fps,
                                     rearDisplayAvailable = rearAvail,
@@ -889,11 +906,12 @@ class MainActivity : FragmentActivity() {
                                                     angleHint = CameraAngleHint.CAMERA_ANGLE_HINT_FRONT,
                                                 ),
                                             )
-                                            for (peer in peers) {
+                                            // Includes one that dropped out, so its angle is known when it returns.
+                                            for (companion in companions) {
                                                 add(
                                                     CameraRegistration(
-                                                        cameraSlot = peer.cameraSlot,
-                                                        deviceId = peer.label,
+                                                        cameraSlot = companion.cameraSlot,
+                                                        deviceId = companion.label,
                                                         angleHint = CameraAngleHint.CAMERA_ANGLE_HINT_LEFT,
                                                     ),
                                                 )
@@ -918,6 +936,7 @@ class MainActivity : FragmentActivity() {
                                         showGoBanner -> "Go"
                                         else -> null
                                     },
+                                    missingCompanionLabels = companions.filter { !it.isConnected }.map { it.label },
                                     lastCueText = lastCueText,
                                     highlightJoints = highlightJoints,
                                     rearDisplayAvailable = rearAvail,
@@ -1415,8 +1434,8 @@ class MainActivity : FragmentActivity() {
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networkCallback)
         poseSource?.stop()
         companionPipeline.stop()
-        blePeripheral.stop()
-        bleHub.disconnectAll()
+        blePeripheral.close()
+        bleHub.close()
         brainClient.disconnect()
         audioCues.shutdown()
         authManager.dispose()

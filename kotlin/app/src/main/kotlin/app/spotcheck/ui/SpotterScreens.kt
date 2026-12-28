@@ -131,6 +131,7 @@ fun GymLobbyScreen(
     brain: BrainStatus,
     selectedDurationMin: Int?,
     companionLabels: List<String>,
+    missingCompanionLabels: List<String>,
     plannedExercises: List<PlannedExercise>,
     onOpenMenu: () -> Unit,
     onTapConnection: () -> Unit,
@@ -313,18 +314,18 @@ fun GymLobbyScreen(
                         fontWeight = FontWeight.Medium,
                     )
                     Text(
-                        text = if (companionLabels.isEmpty()) {
-                            "Optional — tap to pair a second angle"
-                        } else {
-                            "Connected: ${companionLabels.joinToString(", ")}"
+                        text = when {
+                            missingCompanionLabels.isNotEmpty() -> "Reconnecting to ${missingCompanionLabels.joinToString(", ")}…"
+                            companionLabels.isNotEmpty() -> "Connected: ${companionLabels.joinToString(", ")}"
+                            else -> "Optional — tap to pair a second angle"
                         },
-                        color = if (companionLabels.isEmpty()) MutedText else AccentGreen,
+                        color = if (missingCompanionLabels.isEmpty() && companionLabels.isNotEmpty()) AccentGreen else MutedText,
                         fontFamily = GoogleSansText,
                         fontSize = 12.sp,
                     )
                 }
                 Text(
-                    text = if (companionLabels.isEmpty()) "+ Pair" else "Manage",
+                    text = if (companionLabels.isEmpty() && missingCompanionLabels.isEmpty()) "+ Pair" else "Manage",
                     color = AccentGreen,
                     fontFamily = GoogleSansText,
                     fontSize = 13.sp,
@@ -831,6 +832,7 @@ fun LiveSetScreen(
     setElapsedSec: Int,
     isSetActive: Boolean,
     countdownBanner: String?,
+    missingCompanionLabels: List<String>,
     lastCueText: String?,
     highlightJoints: Set<Int>,
     rearDisplayAvailable: Boolean,
@@ -903,6 +905,16 @@ fun LiveSetScreen(
                 color = brain.light.color,
                 fontFamily = GoogleSansText,
                 fontSize = 15.sp,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
+        }
+
+        if (missingCompanionLabels.isNotEmpty()) {
+            Text(
+                text = "Reconnecting to ${missingCompanionLabels.joinToString(", ")}. This phone is still tracking you.",
+                color = BrainLight.WAITING.color,
+                fontFamily = GoogleSansText,
+                fontSize = 14.sp,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
         }
