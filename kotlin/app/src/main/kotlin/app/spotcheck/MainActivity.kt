@@ -146,6 +146,9 @@ class MainActivity : FragmentActivity() {
     private var lastCueText by mutableStateOf<String?>(null)
     private var highlightJoints by mutableStateOf<Set<Int>>(emptySet())
     private var isSetActive by mutableStateOf(false)
+    private var countdownSec by mutableIntStateOf(0)
+    private var showGoBanner by mutableStateOf(false)
+    private var lastRemoteKeyMs: Long = 0L
     private var selectedDurationMin by mutableStateOf<Int?>(60)
     private var batteryPct by mutableIntStateOf(100)
     private var tempC by mutableFloatStateOf(30f)
@@ -340,6 +343,26 @@ class MainActivity : FragmentActivity() {
                         delay(1_000)
                         sessionElapsedSec += 1
                     }
+                }
+            }
+
+            // 3-second pre-set countdown ("Starting in 0:03" -> "Go")
+            LaunchedEffect(appMode, spotterStep, countdownSec) {
+                if (appMode == AppMode.SPOTTER && spotterStep == SpotterStep.LIVE_SET && countdownSec > 0) {
+                    delay(1_000)
+                    val next = countdownSec - 1
+                    countdownSec = next
+                    if (next == 0 && !isSetActive) {
+                        startActiveSet()
+                    }
+                }
+            }
+
+            // Brief "Go" banner flash right as the set begins
+            LaunchedEffect(showGoBanner) {
+                if (showGoBanner) {
+                    delay(850)
+                    showGoBanner = false
                 }
             }
 
@@ -819,11 +842,7 @@ class MainActivity : FragmentActivity() {
                                     onPickExercise = { showExercisePickerDialog = true },
                                     onAlignCameras = { spotterStep = SpotterStep.ALIGNMENT },
                                     onSkipToLiveSet = {
-                                        repCount = 0
-                                        setElapsedSec = 0
-                                        lastCueText = null
-                                        highlightJoints = emptySet()
-                                        spotterStep = SpotterStep.LIVE_SET
+                                        beginSetCountdown()
                                     },
                                     onPushToTalk = {
                                         lastCueText = "Push-to-Talk voice coaching coming next!"
@@ -864,11 +883,7 @@ class MainActivity : FragmentActivity() {
                                             }
                                         }
                                         brainClient.registerCameras(cams, selectedDurationMin)
-                                        repCount = 0
-                                        setElapsedSec = 0
-                                        lastCueText = null
-                                        highlightJoints = emptySet()
-                                        spotterStep = SpotterStep.LIVE_SET
+                                        beginSetCountdown()
                                     },
                                 )
 
@@ -881,11 +896,20 @@ class MainActivity : FragmentActivity() {
                                     repCount = repCount,
                                     setElapsedSec = setElapsedSec,
                                     isSetActive = isSetActive,
+                                    countdownBanner = when {
+                                        countdownSec > 0 -> "Starting in 0:0$countdownSec"
+                                        showGoBanner -> "Go"
+                                        else -> null
+                                    },
                                     lastCueText = lastCueText,
                                     highlightJoints = highlightJoints,
                                     rearDisplayAvailable = rearAvail,
                                     rearDisplayActive = rearActive,
-                                    onBackToSetup = { spotterStep = SpotterStep.UP_NEXT },
+                                    onBackToSetup = {
+                                        countdownSec = 0
+                                        showGoBanner = false
+                                        spotterStep = SpotterStep.UP_NEXT
+                                    },
                                     onToggleSet = ::toggleSet,
                                     onToggleRearDisplay = { rearDisplay.toggleRearDisplay() },
                                 )
@@ -913,11 +937,7 @@ class MainActivity : FragmentActivity() {
                                     onToggleWeightUnit = ::toggleCurrentExerciseWeightUnit,
                                     onStartNextSet = {
                                         currentSetNumber += 1
-                                        repCount = 0
-                                        setElapsedSec = 0
-                                        lastCueText = null
-                                        highlightJoints = emptySet()
-                                        spotterStep = SpotterStep.LIVE_SET
+                                        beginSetCountdown()
                                     },
                                     onNextExercise = {
                                         advanceToNextExercise()
@@ -1266,6 +1286,11 @@ class MainActivity : FragmentActivity() {
                 keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ||
                 keyCode == KeyEvent.KEYCODE_CAMERA)
         ) {
+            if (event != null && event.repeatCount > 0) return true
+            val nowMs = android.os.SystemClock.elapsedRealtime()
+            if (nowMs - lastRemoteKeyMs < 1_000L) return true
+            lastRemoteKeyMs = nowMs
+
             when (spotterStep) {
                 SpotterStep.LIVE_SET -> {
                     toggleSet()
@@ -1275,12 +1300,9 @@ class MainActivity : FragmentActivity() {
                     val currentExercise = workoutExercises[currentExerciseIndex.coerceIn(0, workoutExercises.lastIndex)]
                     if (currentSetNumber < currentExercise.targetSets) {
                         currentSetNumber += 1
-                        repCount = 0
-                        setElapsedSec = 0
-                        lastCueText = null
-                        highlightJoints = emptySet()
+                        countdownSec = 0
                         spotterStep = SpotterStep.LIVE_SET
-                        toggleSet()
+                        startActiveSet()
                         return true
                     }
                 }
@@ -1318,13 +1340,45 @@ class MainActivity : FragmentActivity() {
         highlightJoints = emptySet()
     }
 
+    private fun beginSetCountdown(seconds: Int = 3) {
+        repCount = 0
+        setElapsedSec = 0
+        lastCueText = null
+        highlightJoints = emptySet()
+        showGoBanner = false
+        countdownSec = seconds
+        spotterStep = SpotterStep.LIVE_SET
+        bleHub.setAllCompanionsMode(BleSensorMode.ACTIVE, 18)
+    }
+
+    private fun startActiveSet() {
+        val currentExercise = workoutExercises[currentExerciseIndex.coerceIn(0, workoutExercises.lastIndex)]
+        countdownSec = 0
+        isSetActive = true
+        repCount = 0
+        setElapsedSec = 0
+        lastCueText = null
+        highlightJoints = emptySet()
+        showGoBanner = true
+        bleHub.setAllCompanionsMode(BleSensorMode.ACTIVE, 18)
+        brainClient.startSet(
+            exerciseId = currentExercise.id,
+            weightKg = currentExercise.weightKg,
+            targetReps = currentExercise.targetReps,
+        )
+        audioCues.speakCue("Go", app.spotcheck.protocol.v1.AudioFocusMode.AUDIO_FOCUS_MODE_DUCK)
+    }
+
     private fun toggleSet() {
         val currentExercise = workoutExercises[currentExerciseIndex.coerceIn(0, workoutExercises.lastIndex)]
         if (isSetActive) {
             isSetActive = false
+            countdownSec = 0
+            showGoBanner = false
             highlightJoints = emptySet()
             bleHub.setAllCompanionsMode(BleSensorMode.IDLE, 0)
             brainClient.endSet()
+            audioCues.speakCue("Set ended", app.spotcheck.protocol.v1.AudioFocusMode.AUDIO_FOCUS_MODE_DUCK)
             lastCompletedSet = CompletedSetSummary(
                 setNumber = currentSetNumber,
                 reps = repCount,
@@ -1336,17 +1390,7 @@ class MainActivity : FragmentActivity() {
             restElapsedSec = 0
             spotterStep = SpotterStep.REST
         } else {
-            isSetActive = true
-            repCount = 0
-            setElapsedSec = 0
-            lastCueText = null
-            highlightJoints = emptySet()
-            bleHub.setAllCompanionsMode(BleSensorMode.ACTIVE, 18)
-            brainClient.startSet(
-                exerciseId = currentExercise.id,
-                weightKg = currentExercise.weightKg,
-                targetReps = currentExercise.targetReps,
-            )
+            startActiveSet()
         }
     }
 

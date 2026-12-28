@@ -830,6 +830,7 @@ fun LiveSetScreen(
     repCount: Int,
     setElapsedSec: Int,
     isSetActive: Boolean,
+    countdownBanner: String?,
     lastCueText: String?,
     highlightJoints: Set<Int>,
     rearDisplayAvailable: Boolean,
@@ -906,15 +907,40 @@ fun LiveSetScreen(
             )
         }
 
-        // Full wireframe viewport
-        WireframeCanvas(
-            frame = frame,
-            highlightJoints = highlightJoints,
+        // Full wireframe viewport with centered big countdown / Go banner
+        Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
-            showSafeZone = !isSetActive,
-        )
+        ) {
+            WireframeCanvas(
+                frame = frame,
+                highlightJoints = highlightJoints,
+                modifier = Modifier.fillMaxSize(),
+                showSafeZone = !isSetActive,
+            )
+
+            if (!countdownBanner.isNullOrBlank()) {
+                val isGo = countdownBanner.equals("Go", ignoreCase = true)
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = 24.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color.Black.copy(alpha = 0.82f),
+                    border = BorderStroke(2.dp, if (isGo) AccentGreen else HunterButton),
+                ) {
+                    Text(
+                        text = countdownBanner,
+                        color = if (isGo) AccentGreen else Color.White,
+                        fontFamily = GoogleSansDisplay,
+                        fontSize = if (isGo) 52.sp else 36.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 28.dp, vertical = 18.dp),
+                    )
+                }
+            }
+        }
 
         // Bottom huge Reps + Set Timer + Start/End button
         Column(
@@ -984,7 +1010,11 @@ fun LiveSetScreen(
                 ),
             ) {
                 Text(
-                    text = if (isSetActive) "End Set" else "Start Set",
+                    text = when {
+                        isSetActive -> "End Set"
+                        !countdownBanner.isNullOrBlank() && !countdownBanner.equals("Go", ignoreCase = true) -> "Start Now"
+                        else -> "Start Set"
+                    },
                     fontFamily = GoogleSansDisplay,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold,

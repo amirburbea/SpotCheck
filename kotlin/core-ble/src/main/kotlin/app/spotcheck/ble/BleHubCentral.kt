@@ -73,6 +73,8 @@ class BleHubCentral(
     val companionFrames: SharedFlow<PoseFrame> = _companionFrames
 
     @Volatile private var scanning = false
+    @Volatile private var desiredMode = BleSensorMode.IDLE
+    @Volatile private var desiredFps = 0
     private var scanTimeoutJob: Job? = null
 
     private val scanCallback = object : ScanCallback() {
@@ -144,6 +146,9 @@ class BleHubCentral(
                 peer.clockChar?.let { enableNotify(g, it) }
                 delay(200)
                 runClockSyncBurst(peer)
+                if (desiredMode == BleSensorMode.ACTIVE) {
+                    sendControlToPeer(peer, desiredMode, desiredFps)
+                }
                 runHeartbeatLoop(peer)
             }
         }
@@ -207,13 +212,19 @@ class BleHubCentral(
     }
 
     fun setAllCompanionsMode(mode: BleSensorMode, targetFps: Int) {
-        val payload = BleSensorControlPacket(mode, targetFps).encode()
+        desiredMode = mode
+        desiredFps = targetFps
         for (peer in peers.values) {
-            val g = peer.gatt ?: continue
-            val ch = peer.controlChar ?: continue
-            runCatching {
-                g.writeCharacteristic(ch, payload, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)
-            }
+            sendControlToPeer(peer, mode, targetFps)
+        }
+    }
+
+    private fun sendControlToPeer(peer: CompanionPeer, mode: BleSensorMode, targetFps: Int) {
+        val g = peer.gatt ?: return
+        val ch = peer.controlChar ?: return
+        val payload = BleSensorControlPacket(mode, targetFps).encode()
+        runCatching {
+            g.writeCharacteristic(ch, payload, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)
         }
     }
 
