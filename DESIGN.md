@@ -65,7 +65,7 @@ flowchart LR
   * Compact M3 density (`-2`), `color-scheme: light dark` with a Light/System/Dark `<mat-menu>` switcher, `matTooltip` + ellipsis on selects, and native `<dialog>` modals.
   * **Gym Builder (implemented):** Create/archive (soft-delete) shared `'hub'` or `'private'` gyms, configure Wi-Fi SSID and browser GPS pinning, alpha-sorted gyms/equipment/catalog, inline equipment edit/delete, default `lb`/`kg` unit hints, and 1-click Available/Out of Order toggles (if the Brain can't be reached when the page loads, it shows local preview data and edits made there are not saved).
   * **Upcoming:** Long-term progress dashboards & charts over PostgreSQL 18 temporal history and training block planner.
-* **No .NET MAUI:** Core mobile requirements are deeply Android-native (CameraX, MediaPipe, Rear Display Mode, BLE GATT, Audio Focus). Future iOS support remains clean because the wire contract (`.proto` + 310-byte `PoseFrame` + shared binary golden fixture) and entire Brain are platform-neutral.
+* **Planned move to .NET MAUI:** The Kotlin app described here is still the working app and gets bug fixes only. A C# replacement is planned in [`MAUI_PLAN.md`](MAUI_PLAN.md), so the phone and the Brain can share one engine. Both apps use the same wire contract (`.proto` + 310-byte `PoseFrame` + shared binary golden fixture), and the Brain stays platform-neutral.
 
 ---
 
