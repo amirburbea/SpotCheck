@@ -135,10 +135,10 @@ class BrainHubClient(
                             } else {
                                 WeightUnit.LB
                             }
-                            val duration = if (prefs != null && !prefs.isNull("defaultDurationMin")) {
-                                prefs.optInt("defaultDurationMin")
-                            } else {
-                                null
+                            val duration = when {
+                                prefs == null || !prefs.has("defaultDurationMin") -> 60
+                                prefs.isNull("defaultDurationMin") -> null
+                                else -> prefs.optInt("defaultDurationMin")
                             }
                             AccountBootstrapResult.Enrolled(
                                 HubAccountProfile(

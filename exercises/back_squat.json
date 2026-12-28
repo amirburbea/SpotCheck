@@ -39,10 +39,10 @@
   "repCycle": {
     "driver": "kneeAngle",
     "direction": "descending_then_ascending",
-    "topThreshold": 160,
+    "topThreshold": 148,
     "bottomThreshold": 120,
-    "debounceFrames": 3,
-    "minRepDurationMs": 800
+    "debounceFrames": 2,
+    "minRepDurationMs": 700
   },
   "formRules": [
     {
@@ -51,7 +51,7 @@
       "phase": "bottom",
       "preferredAngle": "side",
       "condition": "gt",
-      "threshold": 95,
+      "threshold": 82,
       "severity": "warn",
       "cueText": "A little deeper",
       "audioFocus": "duck",
@@ -64,7 +64,7 @@
       "phase": "ascending",
       "preferredAngle": "front",
       "condition": "gt",
-      "threshold": 0.05,
+      "threshold": 0.105,
       "severity": "warn",
       "cueText": "Knees out",
       "audioFocus": "duck",

@@ -158,7 +158,7 @@ public sealed class BrainSessionAndLlmTests
         // Stream a clean deep squat rep starting at t = 2500ms after session start
         int t = 2500;
         List<CoachCue> allCues = [];
-        foreach (float angle in new[] { 170f, 150f, 145f, 140f, 115f, 90f, 88f, 85f, 125f, 135f, 150f, 165f, 168f, 170f })
+        foreach (float angle in new[] { 170f, 150f, 145f, 140f, 115f, 75f, 70f, 65f, 125f, 135f, 150f, 165f, 168f, 170f })
         {
             allCues.AddRange(session.IngestPoseFrame(BuildSquatPoseFrame(t, angle)));
             t += 150;
@@ -218,7 +218,7 @@ public sealed class BrainSessionAndLlmTests
         // Rep 1: clean deep squat (bottoms at 85 deg)
         int t = 1000;
         List<CoachCue> rep1Cues = [];
-        foreach (float angle in new[] { 170f, 150f, 145f, 140f, 115f, 95f, 88f, 85f, 125f, 130f, 140f, 165f, 168f, 170f })
+        foreach (float angle in new[] { 170f, 150f, 145f, 140f, 115f, 75f, 70f, 65f, 125f, 130f, 140f, 165f, 168f, 170f })
         {
             rep1Cues.AddRange(session.IngestPoseFrame(BuildSquatPoseFrame(t, angle)));
             t += 150;
@@ -281,7 +281,7 @@ public sealed class BrainSessionAndLlmTests
         }
     }
 
-    private static readonly float[] DeepRep = [170f, 150f, 145f, 140f, 115f, 90f, 88f, 85f, 125f, 135f, 150f, 165f, 168f, 170f];
+    private static readonly float[] DeepRep = [170f, 150f, 145f, 140f, 115f, 75f, 70f, 65f, 125f, 135f, 150f, 165f, 168f, 170f];
     private static readonly float[] ShallowRep = [170f, 150f, 145f, 140f, 118f, 112f, 110f, 125f, 130f, 140f, 165f, 168f, 170f];
 
     private static async Task RunDeepSetAsync(ManagedUserSession session)

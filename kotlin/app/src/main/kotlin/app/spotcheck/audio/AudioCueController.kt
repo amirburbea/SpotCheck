@@ -38,7 +38,9 @@ class AndroidAudioCueController(context: Context) : AudioCueController {
     }.apply {
         setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) = Unit
-            override fun onDone(utteranceId: String?) = abandonFocus()
+            override fun onDone(utteranceId: String?) {
+                if (utteranceId?.startsWith("lead-") != true) abandonFocus()
+            }
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) = abandonFocus()
             override fun onError(utteranceId: String?, errorCode: Int) = abandonFocus()
@@ -48,7 +50,15 @@ class AndroidAudioCueController(context: Context) : AudioCueController {
     override fun speakCue(text: String, focusMode: AudioFocusMode) {
         if (!ready || text.isBlank()) return
         requestFocus(focusMode)
-        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
+        // Give Android's music-ducking ramp ~350 ms to fade down before the first syllable speaks.
+        if (focusMode == AudioFocusMode.AUDIO_FOCUS_MODE_DUCK ||
+            focusMode == AudioFocusMode.AUDIO_FOCUS_MODE_PAUSE
+        ) {
+            tts.playSilentUtterance(DUCK_LEAD_IN_MS, TextToSpeech.QUEUE_FLUSH, "lead-${UUID.randomUUID()}")
+            tts.speak(text, TextToSpeech.QUEUE_ADD, null, UUID.randomUUID().toString())
+        } else {
+            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
+        }
     }
 
     override fun shutdown() {
@@ -79,5 +89,9 @@ class AndroidAudioCueController(context: Context) : AudioCueController {
     private fun abandonFocus() {
         activeFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
         activeFocusRequest = null
+    }
+
+    companion object {
+        private const val DUCK_LEAD_IN_MS = 350L
     }
 }

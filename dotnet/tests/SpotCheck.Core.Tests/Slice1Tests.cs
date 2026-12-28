@@ -114,7 +114,7 @@ public sealed class Slice1Tests
         }
 
         int t = 0;
-        foreach (float a in new[] { 170f, 150f, 145f, 140f, 115f, 90f, 88f, 85f, 125f, 135f, 150f, 165f, 168f, 170f })
+        foreach (float a in new[] { 170f, 150f, 145f, 140f, 115f, 75f, 70f, 65f, 125f, 135f, 150f, 165f, 168f, 170f })
         {
             Push(t, a);
             t += 150;
