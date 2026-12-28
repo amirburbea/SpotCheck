@@ -51,11 +51,13 @@ class BleHubCentral(
         val cameraSlot: UByte,
         val label: String,
         var gatt: BluetoothGatt? = null,
+        var poseChar: BluetoothGattCharacteristic? = null,
         var controlChar: BluetoothGattCharacteristic? = null,
         var clockChar: BluetoothGattCharacteristic? = null,
         var minRttMs: Long = Long.MAX_VALUE,
         var clockOffsetMs: Long = 0L,
         @Volatile var lastSeenMonoMs: Long = SystemClock.elapsedRealtime(),
+        @Volatile var lastPoseMonoMs: Long = 0L,
         var heartbeatJob: Job? = null,
     )
 
@@ -131,6 +133,7 @@ class BleHubCentral(
             peer.clockChar = svc.getCharacteristic(SpotCheckBleContract.CLOCK_SYNC_RW_UUID)
 
             val poseChar = svc.getCharacteristic(SpotCheckBleContract.POSE_FRAME_NOTIFY_UUID)
+            peer.poseChar = poseChar
             if (poseChar != null) {
                 enableNotify(g, poseChar)
             }
@@ -161,6 +164,7 @@ class BleHubCentral(
             peer.lastSeenMonoMs = SystemClock.elapsedRealtime()
             when (characteristic.uuid) {
                 SpotCheckBleContract.POSE_FRAME_NOTIFY_UUID -> {
+                    peer.lastPoseMonoMs = SystemClock.elapsedRealtime()
                     if (value.size <= 1) return
                     runCatching {
                         val raw = PoseFrame.decodeBody(value, offset = 1, length = value.size - 1)
@@ -299,9 +303,12 @@ class BleHubCentral(
 
     private suspend fun runHeartbeatLoop(peer: CompanionPeer) {
         var seq = 100
+        var tick = 0
         while (peers.containsKey(peer.address)) {
-            delay(HEARTBEAT_INTERVAL_MS)
-            val silenceMs = SystemClock.elapsedRealtime() - peer.lastSeenMonoMs
+            delay(ACTIVE_RECOVERY_CHECK_MS)
+            tick++
+            val now = SystemClock.elapsedRealtime()
+            val silenceMs = now - peer.lastSeenMonoMs
             if (silenceMs > HEARTBEAT_TIMEOUT_MS) {
                 Log.w("SpotCheckBle", "Companion ${peer.address} timed out after ${silenceMs}ms; disconnecting")
                 disconnectPeer(peer.address)
@@ -309,16 +316,36 @@ class BleHubCentral(
             }
 
             val g = peer.gatt ?: return
-            val ch = peer.clockChar ?: continue
-            val ping = BleClockPing(seq++, SystemClock.elapsedRealtime()).encode()
-            runCatching {
-                g.writeCharacteristic(ch, ping, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
+
+            // Self-heal if Companion restarted or missed ACTIVE/CCCD while Aligning or in a Live Set.
+            if (desiredMode == BleSensorMode.ACTIVE) {
+                val poseSilenceMs = now - peer.lastPoseMonoMs
+                if (poseSilenceMs > ACTIVE_RECOVERY_CHECK_MS) {
+                    Log.w("SpotCheckBle", "Companion ${peer.address} silent for ${poseSilenceMs}ms while ACTIVE; poking")
+                    peer.poseChar?.let { enableNotify(g, it) }
+                    delay(120)
+                    sendControlToPeer(peer, desiredMode, desiredFps)
+                    if (poseSilenceMs > REDISCOVER_SILENCE_MS) {
+                        Log.w("SpotCheckBle", "Re-discovering GATT services on ${peer.address}")
+                        runCatching { g.discoverServices() }
+                    }
+                }
+            }
+
+            // Send clock heartbeat every ~10s (4 * 2.5s)
+            if (tick % 4 == 0) {
+                val ch = peer.clockChar ?: continue
+                val ping = BleClockPing(seq++, SystemClock.elapsedRealtime()).encode()
+                runCatching {
+                    g.writeCharacteristic(ch, ping, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
+                }
             }
         }
     }
 
     companion object {
-        private const val HEARTBEAT_INTERVAL_MS = 10_000L
+        private const val ACTIVE_RECOVERY_CHECK_MS = 2_500L
+        private const val REDISCOVER_SILENCE_MS = 6_000L
         private const val HEARTBEAT_TIMEOUT_MS = 25_000L
     }
 }
