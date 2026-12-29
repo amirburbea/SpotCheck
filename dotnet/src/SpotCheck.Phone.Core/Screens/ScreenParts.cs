@@ -8,6 +8,9 @@ public enum Screen
     BrainSetup,
     SignIn,
     Lobby,
+    UpNext,
+    LiveSet,
+    Rest,
     WebPage,
     Companion,
 }

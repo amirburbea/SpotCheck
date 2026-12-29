@@ -31,14 +31,14 @@
                         <VerticalStackLayout Padding="20,4" Spacing="4">
                             <HorizontalStackLayout Spacing="10">
                                 <app:BrainDot VerticalOptions="Center" />
-                                <Label Text="{Binding Lobby.Status.Title}" Style="{StaticResource Body}" FontAttributes="Bold" />
+                                <Label Text="{Binding Status.Title}" Style="{StaticResource Body}" FontAttributes="Bold" />
                             </HorizontalStackLayout>
-                            <Label Text="{Binding Lobby.Status.Detail}" Style="{StaticResource Muted}" FontSize="13" />
+                            <Label Text="{Binding Status.Detail}" Style="{StaticResource Muted}" FontSize="13" />
                             <Label Text="{Binding BrainText}" Style="{StaticResource Muted}" FontSize="13" />
                         </VerticalStackLayout>
-                        <app:MenuItemButton Text="Try now" Command="{Binding Lobby.CheckNowCommand}" IsVisible="{Binding Lobby.IsBrainMissing}" Style="{StaticResource MenuItem}" TextColor="{AppThemeBinding Light={StaticResource AccentLight}, Dark={StaticResource AccentDark}}" />
+                        <app:MenuItemButton Text="Try now" Command="{Binding CheckBrainCommand}" IsVisible="{Binding IsBrainMissing}" Style="{StaticResource MenuItem}" TextColor="{AppThemeBinding Light={StaticResource AccentLight}, Dark={StaticResource AccentDark}}" />
                         <BoxView Style="{StaticResource Divider}" />
-                        <app:MenuItemButton Text="← Back to lobby" Command="{Binding ClosePageCommand}" IsVisible="{Binding HasPage}" Style="{StaticResource MenuItem}" TextColor="{AppThemeBinding Light={StaticResource AccentLight}, Dark={StaticResource AccentDark}}" />
+                        <app:MenuItemButton Text="{Binding BackText}" Command="{Binding ClosePageCommand}" IsVisible="{Binding HasPage}" Style="{StaticResource MenuItem}" TextColor="{AppThemeBinding Light={StaticResource AccentLight}, Dark={StaticResource AccentDark}}" />
                         <BoxView Style="{StaticResource Divider}" IsVisible="{Binding HasPage}" />
 
                         <Label Text="Gym" Style="{StaticResource Muted}" FontSize="13" Padding="20,4" />

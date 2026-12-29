@@ -1,8 +1,10 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SpotCheck.Phone.Core.Account;
+using SpotCheck.Phone.Core.Brain;
 using SpotCheck.Phone.Core.Companion;
 using SpotCheck.Phone.Core.Settings;
+using SpotCheck.Phone.Core.Workout;
 
 namespace SpotCheck.Phone.Core.Screens;
 
@@ -16,7 +18,7 @@ public sealed partial class AppViewModel : ObservableObject
     private bool _isChangingBrain;
     private bool _isVisible;
 
-    public AppViewModel(DeviceSettings settings, SignInSession session, CompanionSession companion, IWebData webData, BrainSetupViewModel brainSetup, SignInViewModel signIn, LobbyViewModel lobby, DialogViewModel dialog)
+    public AppViewModel(DeviceSettings settings, SignInSession session, CompanionSession companion, IWebData webData, BrainSetupViewModel brainSetup, SignInViewModel signIn, LobbyViewModel lobby, WorkoutViewModel workout, DialogViewModel dialog)
     {
         this._settings = settings;
         this._session = session;
@@ -25,6 +27,7 @@ public sealed partial class AppViewModel : ObservableObject
         this.BrainSetup = brainSetup;
         this.SignIn = signIn;
         this.Lobby = lobby;
+        this.Workout = workout;
         this.Dialog = dialog;
         this.Mode = settings.Mode;
         this.Theme = settings.Theme;
@@ -41,6 +44,16 @@ public sealed partial class AppViewModel : ObservableObject
                 this.OnPropertyChanged(nameof(this.UserName));
                 this.OnPropertyChanged(nameof(this.CanManageHub));
             }
+            this.OnStatusChanged(e.PropertyName == nameof(LobbyViewModel.Status));
+        };
+        workout.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(WorkoutViewModel.Step))
+            {
+                this.OnPropertyChanged(nameof(this.BackText));
+                this.Refresh();
+            }
+            this.OnStatusChanged(e.PropertyName is nameof(WorkoutViewModel.Status) or nameof(WorkoutViewModel.Step));
         };
         session.Ended += reason =>
         {
@@ -59,6 +72,7 @@ public sealed partial class AppViewModel : ObservableObject
     public BrainSetupViewModel BrainSetup { get; }
     public SignInViewModel SignIn { get; }
     public LobbyViewModel Lobby { get; }
+    public WorkoutViewModel Workout { get; }
     public DialogViewModel Dialog { get; }
 
     [ObservableProperty]
@@ -83,8 +97,12 @@ public sealed partial class AppViewModel : ObservableObject
     [ObservableProperty]
     public partial IReadOnlyList<Choice> Themes { get; private set; }
 
+    private bool IsInWorkout => this.Screen is Screen.UpNext or Screen.LiveSet or Screen.Rest;
     public bool IsSpotter => this.Mode == AppMode.Spotter;
     public bool HasPage => this.Page is not null;
+    public BrainStatus Status => this.Workout.IsOn ? this.Workout.Status : this.Lobby.Status;
+    public bool IsBrainMissing => this.Status.Light == BrainLight.Bad;
+    public string BackText => this.Workout.IsOn ? "← Back to workout" : "← Back to lobby";
     public string ModeText => this.IsSpotter ? "Spotter Mode" : "Companion Mode";
     public string OtherModeText => this.IsSpotter ? "Switch to Companion Mode" : "Switch to Spotter Mode";
     public string UserName => this.Lobby.Profile?.DisplayName ?? this._session.Name;
@@ -133,7 +151,34 @@ public sealed partial class AppViewModel : ObservableObject
             this.OnBrainSetupCancelled();
             return true;
         }
+        if (this.IsInWorkout)
+        {
+            this.Workout.GoBack();
+            return true;
+        }
         return false;
+    }
+
+    /// <summary>A volume button, or a remote that acts as one. False if it should change the volume.</summary>
+    public bool PressRemote() => this.IsInWorkout && !this.IsMenuOpen && !this.Dialog.IsOpen && this.Workout.PressRemote();
+
+    /// <summary>The app is closing for good.</summary>
+    public void Close() => this.Workout.Leave(isFinished: false);
+
+    [RelayCommand]
+    private void StartWorkout()
+    {
+        if (this._settings.Brain is { } brain)
+        {
+            this.Workout.Start(brain, this.Lobby.DurationMin, this.Lobby.Profile?.DefaultWeightUnit ?? WeightUnit.Lb);
+        }
+    }
+
+    [RelayCommand]
+    private Task CheckBrainAsync()
+    {
+        this.Workout.RetryNow();
+        return this.Lobby.CheckNowCommand.ExecuteAsync(null);
     }
 
     [RelayCommand]
@@ -183,6 +228,8 @@ public sealed partial class AppViewModel : ObservableObject
     [RelayCommand]
     private void SignOut()
     {
+        // While there is still a sign-in to save the set with.
+        this.Workout.Leave(isFinished: true);
         this._session.SignOut();
         this.LeaveAccount(null);
     }
@@ -193,6 +240,7 @@ public sealed partial class AppViewModel : ObservableObject
         {
             this._companion.Stop();
         }
+        this.Workout.Leave(isFinished: false);
         this._settings.Mode = this.Mode = mode;
         this.Page = null;
         this._isChangingBrain = false;
@@ -209,11 +257,19 @@ public sealed partial class AppViewModel : ObservableObject
     {
         this._isChangingBrain = false;
         this.Page = null;
+        if (this._session.IsSignedIn && this._settings.Brain is { } brain)
+        {
+            this.Workout.MoveTo(brain);
+        }
+        else
+        {
+            this.Workout.Leave(isFinished: false);
+        }
         // The gyms and profile belong to the previous Brain.
         this.Lobby.Clear();
         this.OnPropertyChanged(nameof(this.BrainText));
         this.Refresh();
-        if (this.Screen == Screen.Lobby)
+        if (this._session.IsSignedIn)
         {
             _ = this.Lobby.LoadAsync();
         }
@@ -234,6 +290,7 @@ public sealed partial class AppViewModel : ObservableObject
 
     private void LeaveAccount(string? reason)
     {
+        this.Workout.Leave(isFinished: false);
         this.Lobby.Clear();
         this._webData.Clear();
         this.Page = null;
@@ -266,12 +323,27 @@ public sealed partial class AppViewModel : ObservableObject
         _ when this._settings.Brain is null || this._isChangingBrain => Screen.BrainSetup,
         _ when !this._session.IsSignedIn => Screen.SignIn,
         _ when this.HasPage => Screen.WebPage,
-        _ => Screen.Lobby,
+        _ => this.Workout.Step switch
+        {
+            WorkoutStep.UpNext => Screen.UpNext,
+            WorkoutStep.LiveSet => Screen.LiveSet,
+            WorkoutStep.Rest => Screen.Rest,
+            _ => Screen.Lobby,
+        },
     };
+
+    private void OnStatusChanged(bool hasChanged)
+    {
+        if (hasChanged)
+        {
+            this.OnPropertyChanged(nameof(this.Status));
+            this.OnPropertyChanged(nameof(this.IsBrainMissing));
+        }
+    }
 
     private void WatchBrain()
     {
-        if (this._isVisible && this.Screen is (Screen.Lobby or Screen.WebPage))
+        if (this._isVisible && !this.Workout.IsOn && this.Screen is (Screen.Lobby or Screen.WebPage))
         {
             this.Lobby.StartWatching();
         }

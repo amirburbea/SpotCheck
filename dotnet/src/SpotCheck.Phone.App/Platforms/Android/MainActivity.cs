@@ -3,8 +3,10 @@ using Android.Content;
 using Android.Content.PM;
 using Android.OS;
 using Android.Runtime;
+using Android.Views;
 using AndroidX.Activity;
 using SpotCheck.Phone.Core.Companion;
+using SpotCheck.Phone.Core.Screens;
 
 namespace SpotCheck.Phone.App;
 
@@ -20,12 +22,20 @@ public class MainActivity : MauiAppCompatActivity
         base.OnCreate(savedInstanceState);
     }
 
+    /// <summary>A Bluetooth camera remote presses the volume button.</summary>
+    public override bool OnKeyDown(Keycode keyCode, KeyEvent? e)
+    {
+        bool isRemote = keyCode is Keycode.VolumeUp or Keycode.VolumeDown or Keycode.Camera;
+        return (isRemote && IPlatformApplication.Current?.Services.GetService<AppViewModel>()?.PressRemote() == true) || base.OnKeyDown(keyCode, e);
+    }
+
     protected override void OnDestroy()
     {
         // Android also destroys the screen just to rebuild it, and that must not drop the Bluetooth link.
         if (this.IsFinishing)
         {
             IPlatformApplication.Current?.Services.GetService<CompanionSession>()?.Stop();
+            IPlatformApplication.Current?.Services.GetService<AppViewModel>()?.Close();
         }
         base.OnDestroy();
     }

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:app="clr-namespace:SpotCheck.Phone.App.Screens"
+             xmlns:vm="clr-namespace:SpotCheck.Phone.Core.Screens;assembly=SpotCheck.Phone.Core"
+             xmlns:workout="clr-namespace:SpotCheck.Phone.App.Workout"
+             x:DataType="vm:AppViewModel"
+             x:Class="SpotCheck.Phone.App.Workout.WorkoutBar">
+
+    <!-- The menu, how long the workout has taken, and the Brain's light. -->
+    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="4">
+        <Button Text="☰" Command="{Binding OpenMenuCommand}" Style="{StaticResource MenuItem}" Padding="0" WidthRequest="48" FontSize="22" SemanticProperties.Description="Menu" />
+        <Label Grid.Column="1" Text="{Binding Workout.WorkoutClock}" Style="{StaticResource Body}" FontAttributes="Bold" TextColor="{AppThemeBinding Light={StaticResource AccentLight}, Dark={StaticResource AccentDark}}" VerticalOptions="Center" SemanticProperties.Description="{Binding Workout.WorkoutClock, StringFormat='Workout time {0}'}" />
+        <app:BrainDot Grid.Column="2" VerticalOptions="Center" Margin="8,0" />
+    </Grid>
+</ContentView>

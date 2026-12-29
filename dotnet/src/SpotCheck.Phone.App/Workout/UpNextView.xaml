@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:app="clr-namespace:SpotCheck.Phone.App.Screens"
+             xmlns:vm="clr-namespace:SpotCheck.Phone.Core.Screens;assembly=SpotCheck.Phone.Core"
+             xmlns:workout="clr-namespace:SpotCheck.Phone.App.Workout"
+             x:DataType="vm:AppViewModel"
+             x:Class="SpotCheck.Phone.App.Workout.UpNextView">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="16,8" Spacing="14">
+            <workout:WorkoutBar />
+            <VerticalStackLayout Spacing="14" MaximumWidthRequest="640">
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="10">
+                        <Label Text="{Binding Workout.PlaceText}" Style="{StaticResource Muted}" FontSize="13" />
+                        <Label Text="{Binding Workout.Exercise.Name}" Style="{StaticResource Heading}" FontSize="26" />
+                        <Label Text="New lift" IsVisible="{Binding Workout.Exercise.IsNew}" Style="{StaticResource Muted}" FontAttributes="Bold" TextColor="{AppThemeBinding Light={StaticResource AccentLight}, Dark={StaticResource AccentDark}}" />
+                        <Label Text="{Binding Workout.TargetText}" Style="{StaticResource Muted}" />
+                        <workout:WeightPicker />
+                        <Button Text="Start Set" Command="{Binding Workout.BeginSetCommand}" Style="{StaticResource Primary}" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="8">
+                        <Label Text="Form cues" Style="{StaticResource Body}" FontAttributes="Bold" />
+                        <Label Text="{Binding Workout.CuesText}" Style="{StaticResource Muted}" />
+                        <Label Text="Camera placement" Style="{StaticResource Body}" FontAttributes="Bold" />
+                        <Label Text="{Binding Workout.Exercise.CameraHint}" Style="{StaticResource Muted}" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                    <Button Text="In Use" Command="{Binding Workout.SkipExerciseCommand}" Style="{StaticResource Secondary}" />
+                    <Button Grid.Column="1" Text="Out of Order" Command="{Binding Workout.SkipExerciseCommand}" Style="{StaticResource Secondary}" />
+                </Grid>
+
+                <Button Text="Pick another exercise" Command="{Binding Workout.PickExerciseCommand}" Style="{StaticResource Secondary}">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding Workout.IsPicking}" Value="True">
+                            <Setter Property="IsVisible" Value="False" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+                <Border Style="{StaticResource Card}" Padding="0,8" IsVisible="{Binding Workout.IsPicking}">
+                    <VerticalStackLayout>
+                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding Workout.Exercises}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:Choice">
+                                    <app:MenuItemButton Text="{Binding Text}" Command="{Binding Choose}" Style="{StaticResource MenuItem}">
+                                        <Button.Triggers>
+                                            <DataTrigger TargetType="Button" Binding="{Binding IsSelected}" Value="True">
+                                                <Setter Property="Text" Value="{Binding Text, StringFormat='{0} ✓'}" />
+                                                <Setter Property="FontAttributes" Value="Bold" />
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource AccentLight}, Dark={StaticResource AccentDark}}" />
+                                            </DataTrigger>
+                                        </Button.Triggers>
+                                    </app:MenuItemButton>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                        <Button Text="Close" Command="{Binding Workout.ClosePickerCommand}" Style="{StaticResource Plain}" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <Button Text="End Workout" Command="{Binding Workout.EndWorkoutCommand}" Style="{StaticResource Plain}" TextColor="{AppThemeBinding Light={StaticResource DangerLight}, Dark={StaticResource DangerDark}}" />
+            </VerticalStackLayout>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentView>

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using SpotCheck.Phone.App.Companion;
+using SpotCheck.Phone.App.Workout;
 using SpotCheck.Phone.Core.Screens;
 
 namespace SpotCheck.Phone.App.Screens;
@@ -19,6 +20,8 @@ public partial class RootPage : ContentPage
         this.Menu.Closed += this.ShowScreen;
         this.Unloaded += (_, _) => app.PropertyChanged -= this.OnAppChanged;
     }
+
+    private bool IsBlackScreen => this._app.Screen is Screen.Companion or Screen.LiveSet;
 
     protected override bool OnBackButtonPressed() => this._app.GoBack() || base.OnBackButtonPressed();
 
@@ -62,11 +65,14 @@ public partial class RootPage : ContentPage
             Screen.BrainSetup => this._services.GetRequiredService<BrainSetupView>(),
             Screen.SignIn => this._services.GetRequiredService<SignInView>(),
             Screen.Lobby => this._services.GetRequiredService<LobbyView>(),
+            Screen.UpNext => this._services.GetRequiredService<UpNextView>(),
+            Screen.LiveSet => this._services.GetRequiredService<LiveSetView>(),
+            Screen.Rest => this._services.GetRequiredService<RestView>(),
             Screen.WebPage => this._services.GetRequiredService<WebPageView>(),
             _ => this._services.GetRequiredService<CompanionView>(),
         };
         previous?.DisconnectHandlers();
-        if (this._app.Screen == Screen.Companion)
+        if (this.IsBlackScreen)
         {
             this.BackgroundColor = Colors.Black;
         }
@@ -76,5 +82,5 @@ public partial class RootPage : ContentPage
         }
     }
 
-    private void MatchSystemBars() => SystemBars.Match(this._app.Screen == Screen.Companion);
+    private void MatchSystemBars() => SystemBars.Match(this.IsBlackScreen);
 }

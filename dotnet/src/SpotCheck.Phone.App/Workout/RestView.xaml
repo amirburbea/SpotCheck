@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:app="clr-namespace:SpotCheck.Phone.App.Screens"
+             xmlns:brain="clr-namespace:SpotCheck.Phone.Core.Brain;assembly=SpotCheck.Phone.Core"
+             xmlns:vm="clr-namespace:SpotCheck.Phone.Core.Screens;assembly=SpotCheck.Phone.Core"
+             xmlns:workout="clr-namespace:SpotCheck.Phone.App.Workout"
+             x:DataType="vm:AppViewModel"
+             x:Class="SpotCheck.Phone.App.Workout.RestView">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="16,8" Spacing="16">
+            <workout:WorkoutBar />
+            <VerticalStackLayout Spacing="16" MaximumWidthRequest="640">
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="6">
+                        <Label Text="{Binding Workout.RestTitle}" Style="{StaticResource Muted}" HorizontalOptions="Center" />
+                        <Label Text="{Binding Workout.RestClock}" Style="{StaticResource Brand}" FontSize="54" HorizontalOptions="Center">
+                            <Label.Triggers>
+                                <DataTrigger TargetType="Label" Binding="{Binding Workout.IsRestOver}" Value="True">
+                                    <Setter Property="TextColor" Value="{StaticResource Waiting}" />
+                                </DataTrigger>
+                            </Label.Triggers>
+                        </Label>
+                        <Label Text="{Binding Workout.RestText}" Style="{StaticResource Muted}" HorizontalOptions="Center" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="8">
+                        <Label Text="{Binding Workout.LastSetTitle}" Style="{StaticResource Muted}" FontSize="13" />
+                        <Label Text="{Binding Workout.LastSetText}" Style="{StaticResource Heading}" FontSize="19" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                            <!-- The words say it too, so it doesn't rely on color alone. -->
+                            <Border WidthRequest="10" HeightRequest="10" StrokeThickness="0" StrokeShape="RoundRectangle 5" BackgroundColor="{StaticResource Waiting}" VerticalOptions="Center">
+                                <Border.Triggers>
+                                    <DataTrigger TargetType="Border" Binding="{Binding Workout.SaveLight}" Value="{x:Static brain:BrainLight.Good}">
+                                        <Setter Property="BackgroundColor" Value="{StaticResource Good}" />
+                                    </DataTrigger>
+                                    <DataTrigger TargetType="Border" Binding="{Binding Workout.SaveLight}" Value="{x:Static brain:BrainLight.Bad}">
+                                        <Setter Property="BackgroundColor" Value="{StaticResource Bad}" />
+                                    </DataTrigger>
+                                </Border.Triggers>
+                            </Border>
+                            <Label Grid.Column="1" Text="{Binding Workout.SaveText}" Style="{StaticResource Muted}" />
+                        </Grid>
+                        <Label Text="{Binding Workout.Debrief}" Style="{StaticResource Body}" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <VerticalStackLayout Spacing="8" IsVisible="{Binding Workout.HasMoreSets}">
+                    <Label Text="Next set" Style="{StaticResource Muted}" FontSize="13" />
+                    <workout:WeightPicker />
+                    <Button Text="{Binding Workout.NextSetText}" Command="{Binding Workout.BeginNextSetCommand}" Style="{StaticResource Primary}" />
+                </VerticalStackLayout>
+                <Button Text="{Binding Workout.NextExerciseText}" Command="{Binding Workout.NextExerciseCommand}" Style="{StaticResource Secondary}" />
+            </VerticalStackLayout>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentView>

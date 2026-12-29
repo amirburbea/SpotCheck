@@ -4,6 +4,7 @@ using Android.Security.Keystore;
 using AndroidX.Biometric;
 using AndroidX.Core.Content;
 using AndroidX.Fragment.App;
+using AndroidX.Lifecycle;
 using Java.Security;
 using Java.Security.Spec;
 using Javax.Crypto;
@@ -123,14 +124,47 @@ internal sealed class AndroidTokenVault : ITokenVault
     }
 
     /// <summary>False if the user backed out.</summary>
-    private static Task<bool> AskAsync(string title, string subtitle) => MainThread.InvokeOnMainThreadAsync(() =>
+    private static Task<bool> AskAsync(string title, string subtitle) => MainThread.InvokeOnMainThreadAsync(async () =>
     {
-        FragmentActivity activity = (FragmentActivity)Platform.CurrentActivity!;
+        FragmentActivity activity = await GetVisibleActivityAsync();
         Answer answer = new();
         new BiometricPrompt(activity, ContextCompat.GetMainExecutor(activity)!, answer).Authenticate(
             new BiometricPrompt.PromptInfo.Builder().SetTitle(title).SetSubtitle(subtitle).SetAllowedAuthenticators(Allowed).Build());
-        return answer.Done.Task;
+        return await answer.Done.Task;
     });
+
+    /// <summary>
+    /// Waits until the app is in front. Behind the lock screen, for example, Android drops the prompt without
+    /// an answer. Call it on the main thread.
+    /// </summary>
+    private static async Task<FragmentActivity> GetVisibleActivityAsync()
+    {
+        while (true)
+        {
+            if (Platform.CurrentActivity is FragmentActivity activity && activity.Lifecycle.CurrentState.IsAtLeast(Lifecycle.State.Resumed!))
+            {
+                return activity;
+            }
+            TaskCompletionSource resumed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            void OnChanged(object? sender, ActivityStateChangedEventArgs e)
+            {
+                if (e.State == ActivityState.Resumed)
+                {
+                    resumed.TrySetResult();
+                }
+            }
+
+            Platform.ActivityStateChanged += OnChanged;
+            try
+            {
+                await resumed.Task;
+            }
+            finally
+            {
+                Platform.ActivityStateChanged -= OnChanged;
+            }
+        }
+    }
 
     private sealed class Answer : BiometricPrompt.AuthenticationCallback
     {

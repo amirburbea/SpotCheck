@@ -3,13 +3,14 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using SpotCheck.Phone.Core.Account;
+using SpotCheck.Phone.Core.Workout;
 
 namespace SpotCheck.Phone.Core.Brain;
 
 public sealed record Gym(Guid GymId, string Name);
 
 /// <param name="DefaultDurationMin">Null means no target.</param>
-public sealed record AccountProfile(string OidcIdentity, string? PreferredName, string Role, int? DefaultDurationMin)
+public sealed record AccountProfile(string OidcIdentity, string? PreferredName, string Role, int? DefaultDurationMin, WeightUnit DefaultWeightUnit)
 {
     public string DisplayName => string.IsNullOrWhiteSpace(this.PreferredName) ? this.OidcIdentity : this.PreferredName;
     public bool CanManageHub => this.Role.ToLowerInvariant() is "owner" or "admin";
@@ -92,7 +93,7 @@ public sealed class BrainApi(HttpClient http)
             }
             response.EnsureSuccessStatusCode();
             AccountReply reply = (await response.Content.ReadFromJsonAsync<AccountReply>().ConfigureAwait(false))!;
-            return (AccountAnswer.Enrolled, new(reply.OidcIdentity ?? "Athlete", reply.PreferredName, reply.Role ?? "user", DurationIn(reply.Preferences)));
+            return (AccountAnswer.Enrolled, new(reply.OidcIdentity ?? "Athlete", reply.PreferredName, reply.Role ?? "user", DurationIn(reply.Preferences), UnitIn(reply.Preferences)));
         }
         catch (Exception)
         {
@@ -130,6 +131,12 @@ public sealed class BrainApi(HttpClient http)
             return UsualDurationMin;
         }
         return minutes.ValueKind == JsonValueKind.Number && minutes.TryGetInt32(out int value) ? value : null;
+    }
+
+    private static WeightUnit UnitIn(JsonElement preferences)
+    {
+        bool isKnown = preferences.ValueKind == JsonValueKind.Object && preferences.TryGetProperty("defaultWeightUnit", out JsonElement unit) && unit.ValueKind == JsonValueKind.String;
+        return isKnown && string.Equals(preferences.GetProperty("defaultWeightUnit").GetString(), "kg", StringComparison.OrdinalIgnoreCase) ? WeightUnit.Kg : WeightUnit.Lb;
     }
 
     private sealed record Health(string? Service);

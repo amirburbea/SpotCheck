@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:app="clr-namespace:SpotCheck.Phone.App.Screens"
+             xmlns:vm="clr-namespace:SpotCheck.Phone.Core.Screens;assembly=SpotCheck.Phone.Core"
+             xmlns:workout="clr-namespace:SpotCheck.Phone.App.Workout"
+             x:DataType="vm:AppViewModel"
+             x:Class="SpotCheck.Phone.App.Workout.LiveSetView">
+
+    <!-- True black in both themes, like the companion's screen. -->
+    <Grid BackgroundColor="Black" Padding="16,8,16,12" RowDefinitions="Auto,Auto,*,Auto,Auto,Auto" RowSpacing="8">
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="4">
+            <Button Text="☰" Command="{Binding OpenMenuCommand}" Style="{StaticResource MenuItem}" TextColor="White" Padding="0" WidthRequest="48" FontSize="22" SemanticProperties.Description="Menu" />
+            <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
+                <Label Text="{Binding Workout.Exercise.Name}" Style="{StaticResource Heading}" TextColor="White" FontSize="18" LineBreakMode="TailTruncation" />
+                <Label Text="{Binding Workout.SetText}" Style="{StaticResource Muted}" TextColor="{StaticResource MutedDark}" FontSize="13" />
+            </VerticalStackLayout>
+            <Button Grid.Column="2" Text="Back" Command="{Binding Workout.BackToSetupCommand}" IsVisible="{Binding Workout.CanGoBack}" Style="{StaticResource Plain}" TextColor="{StaticResource MutedDark}" />
+            <app:BrainDot Grid.Column="3" VerticalOptions="Center" Margin="8,0" />
+        </Grid>
+        <VerticalStackLayout Grid.Row="1" Spacing="4">
+            <Label Text="The camera isn't in this app yet, so reps aren't counted." Style="{StaticResource Muted}" TextColor="{StaticResource MutedDark}" HorizontalTextAlignment="Center" />
+            <Label Text="{Binding Workout.LiveProblem}" IsVisible="{Binding Workout.HasLiveProblem}" Style="{StaticResource Body}" TextColor="{StaticResource Waiting}" HorizontalTextAlignment="Center" />
+        </VerticalStackLayout>
+        <Label Grid.Row="2" Text="{Binding Workout.Banner}" Style="{StaticResource Heading}" TextColor="White" FontSize="40" HorizontalOptions="Center" VerticalOptions="Center" />
+        <Label Grid.Row="3" Text="{Binding Workout.Cue}" IsVisible="{Binding Workout.Cue, Converter={StaticResource HasText}}" Style="{StaticResource Heading}" TextColor="{StaticResource Waiting}" FontSize="18" HorizontalTextAlignment="Center" />
+        <Grid Grid.Row="4" ColumnDefinitions="*,*">
+            <VerticalStackLayout>
+                <Label Text="{Binding Workout.RepsText}" Style="{StaticResource Heading}" TextColor="White" FontSize="36" HorizontalOptions="Center" />
+                <Label Text="Reps" Style="{StaticResource Muted}" TextColor="{StaticResource MutedDark}" FontSize="13" HorizontalOptions="Center" />
+            </VerticalStackLayout>
+            <VerticalStackLayout Grid.Column="1">
+                <Label Text="{Binding Workout.SetClock}" Style="{StaticResource Heading}" TextColor="{StaticResource AccentDark}" FontSize="36" HorizontalOptions="Center" />
+                <Label Text="Set time" Style="{StaticResource Muted}" TextColor="{StaticResource MutedDark}" FontSize="13" HorizontalOptions="Center" />
+            </VerticalStackLayout>
+        </Grid>
+        <Button Grid.Row="5" Text="{Binding Workout.SetButtonText}" Command="{Binding Workout.ToggleSetCommand}" Style="{StaticResource Primary}" BackgroundColor="{StaticResource PrimaryDark}" FontSize="17">
+            <Button.Triggers>
+                <DataTrigger TargetType="Button" Binding="{Binding Workout.IsSetActive}" Value="True">
+                    <Setter Property="BackgroundColor" Value="#B83B3B" />
+                </DataTrigger>
+            </Button.Triggers>
+        </Button>
+    </Grid>
+</ContentView>

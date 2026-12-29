@@ -2,11 +2,13 @@ using Android.Views;
 using Microsoft.Maui.Handlers;
 using SpotCheck.Phone.App.Companion;
 using SpotCheck.Phone.App.Screens;
+using SpotCheck.Phone.App.Workout;
 using SpotCheck.Phone.Core.Account;
 using SpotCheck.Phone.Core.Brain;
 using SpotCheck.Phone.Core.Companion;
 using SpotCheck.Phone.Core.Screens;
 using SpotCheck.Phone.Core.Settings;
+using SpotCheck.Phone.Core.Workout;
 
 namespace SpotCheck.Phone.App;
 
@@ -37,20 +39,34 @@ public static class MauiProgram
             .AddSingleton<DeviceSettings>()
             .AddSingleton<BrainApi>()
             .AddSingleton<SignInSession>()
+            .AddSingleton<IBrainConnection>(s => new BrainConnection(DeviceInfo.Current.Model, s.GetRequiredService<SignInSession>().GetAccessTokenAsync))
             .AddSingleton<CompanionSession>()
             .AddSingleton<CompanionViewModel>()
             .AddSingleton<BrainSetupViewModel>()
             .AddSingleton<SignInViewModel>()
             .AddSingleton<LobbyViewModel>()
+            .AddSingleton<WorkoutViewModel>()
             .AddSingleton<AppViewModel>()
             .AddTransient<RootPage>()
             .AddTransient<ModePickerView>()
             .AddTransient<BrainSetupView>()
             .AddTransient<SignInView>()
             .AddTransient<LobbyView>()
+            .AddTransient<UpNextView>()
+            .AddTransient<LiveSetView>()
+            .AddTransient<RestView>()
             .AddTransient<WebPageView>()
             .AddTransient<CompanionView>();
-        return builder.Build();
+        MauiApp app = builder.Build();
+        IBrainConnection brain = app.Services.GetRequiredService<IBrainConnection>();
+        Connectivity.Current.ConnectivityChanged += (_, e) =>
+        {
+            if (e.NetworkAccess != NetworkAccess.None)
+            {
+                brain.RetryNow();
+            }
+        };
+        return app;
     }
 
     /// <summary>Montserrat's file holds every weight and starts at the thinnest, and MAUI can't pick another.</summary>

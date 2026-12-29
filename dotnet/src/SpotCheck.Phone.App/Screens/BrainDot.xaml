@@ -8,15 +8,15 @@
              x:Class="SpotCheck.Phone.App.Screens.BrainDot">
 
     <!-- An exclamation mark when something is wrong, so it doesn't rely on color alone. -->
-    <Border WidthRequest="18" HeightRequest="18" StrokeThickness="0" StrokeShape="RoundRectangle 9" BackgroundColor="{StaticResource Waiting}" SemanticProperties.Description="{Binding Lobby.Status.Title}">
+    <Border WidthRequest="18" HeightRequest="18" StrokeThickness="0" StrokeShape="RoundRectangle 9" BackgroundColor="{StaticResource Waiting}" SemanticProperties.Description="{Binding Status.Title}">
         <Border.Triggers>
-            <DataTrigger TargetType="Border" Binding="{Binding Lobby.Status.Light}" Value="{x:Static brain:BrainLight.Good}">
+            <DataTrigger TargetType="Border" Binding="{Binding Status.Light}" Value="{x:Static brain:BrainLight.Good}">
                 <Setter Property="BackgroundColor" Value="{StaticResource Good}" />
             </DataTrigger>
-            <DataTrigger TargetType="Border" Binding="{Binding Lobby.Status.Light}" Value="{x:Static brain:BrainLight.Bad}">
+            <DataTrigger TargetType="Border" Binding="{Binding Status.Light}" Value="{x:Static brain:BrainLight.Bad}">
                 <Setter Property="BackgroundColor" Value="{StaticResource Bad}" />
             </DataTrigger>
         </Border.Triggers>
-        <Label Text="!" IsVisible="{Binding Lobby.IsBrainMissing}" TextColor="White" FontSize="12" FontAttributes="Bold" HorizontalOptions="Center" VerticalOptions="Center" />
+        <Label Text="!" IsVisible="{Binding IsBrainMissing}" TextColor="White" FontSize="12" FontAttributes="Bold" HorizontalOptions="Center" VerticalOptions="Center" />
     </Border>
 </ContentView>

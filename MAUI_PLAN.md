@@ -1,6 +1,6 @@
 # Moving the phone app to C# (.NET MAUI)
 
-**Status (2026-12-28):** steps 1 to 3 are done, and step 4 (the one-phone workout) is next. The Kotlin app is still the one to work out with, and `DESIGN.md` describes it. This plan is for review by everyone working on the repo, human or AI.
+**Status (2026-12-28):** steps 1 to 3 are done, and step 4 (the one-phone workout) is under way. The Kotlin app is still the one to work out with, and `DESIGN.md` describes it. This plan is for review by everyone working on the repo, human or AI.
 
 ## Why
 
@@ -125,6 +125,18 @@ The Windows target wasn't tried. It would need stand-ins for the camera, Bluetoo
 - Brain connection with reconnect, unanswered requests sent again, and save status.
 
 **Done when:** a full workout is saved, including one where Wi-Fi drops during a set.
+
+**Status:** under way.
+- Done: the Brain connection, Up Next, countdown, live set, rest, exercise picker, remote button and save status. On the Pixel 5, a set ended while the connection was cut was saved after it came back. That was tested over USB with a made-up sign-in and no camera.
+- Still to do: the camera with alignment, the skeleton and rep counting; spoken cues; sticking with the lifter. Until then the live set says that reps aren't counted.
+- The Brain has rules only for the back squat (`exercises/back_squat.json`), so it refuses sets of the plan's other three exercises, and they aren't saved. The C# app says so.
+
+Differs from the Kotlin app on purpose:
+- Form cues and camera placement are on the Up Next screen instead of in a dialog.
+- The Back button never ends a set, and asks before ending the workout.
+- A set the Brain refused is reported as not saved.
+- A set with no reps says so instead of "Clean reps!".
+- The Ask Coach button is left out until it does something.
 
 ### 5. Main phone with companions
 - Finding, pairing and unpairing companions, keeping their slots, clock sync, noticing a silent one and reconnecting to it.

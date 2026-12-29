@@ -4,6 +4,7 @@ using SpotCheck.Phone.Core.Brain;
 using SpotCheck.Phone.Core.Companion;
 using SpotCheck.Phone.Core.Screens;
 using SpotCheck.Phone.Core.Settings;
+using SpotCheck.Phone.Core.Workout;
 using Xunit;
 
 namespace SpotCheck.Phone.Core.Tests;
@@ -21,6 +22,7 @@ public sealed class AppTests : IDisposable
     private readonly FakeWebData _webData = new();
     private readonly FakeTimeProvider _time = new();
     private readonly FakeLink _link = new();
+    private readonly FakeConnection _connection = new();
     private readonly SynchronizationContext? _before = SynchronizationContext.Current;
     private AppViewModel _app;
 
@@ -292,6 +294,164 @@ public sealed class AppTests : IDisposable
     }
 
     [Fact]
+    public async Task A_set_goes_from_the_lobby_to_rest()
+    {
+        await this.StartWorkoutAsync();
+        Assert.Equal(Screen.UpNext, this._app.Screen);
+        Assert.Equal(BrainStatus.Connecting, this._app.Status);
+        Assert.Equal("0m / 90m", this.Workout.WorkoutClock);
+        this._connection.Become(ConnectionState.Connected);
+        this.Workout.BeginSetCommand.Execute(null);
+        Assert.Equal(Screen.LiveSet, this._app.Screen);
+        Assert.Equal("Starting in 0:03", this.Workout.Banner);
+        Assert.Equal("Start Now", this.Workout.SetButtonText);
+        this.Wait(2);
+        Assert.Equal("Starting in 0:01", this.Workout.Banner);
+        Assert.Empty(this._connection.Log);
+        this.Wait(1);
+        Assert.Equal(["start back_squat 102.1 kg × 5"], this._connection.Log);
+        Assert.Equal("Go", this.Workout.Banner);
+        this._connection.Say("Knees out", 1);
+        Assert.Equal("1 / 5", this.Workout.RepsText);
+        this.Wait(4);
+        Assert.Null(this.Workout.Banner);
+        Assert.Null(this.Workout.Cue);
+        Assert.Equal("0:04", this.Workout.SetClock);
+        this.Workout.ToggleSetCommand.Execute(null);
+        Assert.Equal(Screen.Rest, this._app.Screen);
+        Assert.Equal("1 rep · 0:04 · 225 lb", this.Workout.LastSetText);
+        Assert.Equal("Saving…", this.Workout.SaveText);
+        this._connection.Report(new() { PendingSets = 0 });
+        Assert.Equal("Saved", this.Workout.SaveText);
+        this.Wait(121);
+        Assert.True(this.Workout.IsRestOver);
+        Assert.Equal("Target 2:00 (+0:01 over)", this.Workout.RestText);
+        this.Workout.BeginNextSetCommand.Execute(null);
+        Assert.Equal("Set 2 of 4 · 225 lb", this.Workout.SetText);
+    }
+
+    [Fact]
+    public async Task A_set_the_brain_turned_down_never_looks_saved()
+    {
+        await this.StartWorkoutAsync();
+        this._connection.Become(ConnectionState.Connected);
+        this.Workout.ToggleSetCommand.Execute(null);
+        this._connection.Refuse();
+        Assert.True(this.Workout.HasLiveProblem);
+        Assert.Contains("didn't accept", this.Workout.LiveProblem);
+        this.Workout.ToggleSetCommand.Execute(null);
+        this._connection.Report(new() { PendingSets = 0 });
+        Assert.Contains("didn't accept", this.Workout.SaveText);
+        this.Workout.BeginNextSetCommand.Execute(null);
+        this._connection.Become(ConnectionState.Connected);
+        Assert.False(this.Workout.HasLiveProblem);
+    }
+
+    [Fact]
+    public async Task Signing_out_during_a_set_saves_it_first()
+    {
+        await this.StartWorkoutAsync();
+        this.Workout.ToggleSetCommand.Execute(null);
+        this._app.SignOutCommand.Execute(null);
+        Assert.Equal(["start back_squat 102.1 kg × 5", "end set", "end workout", "disconnect"], this._connection.Log);
+        Assert.Equal(Screen.SignIn, this._app.Screen);
+        await this._app.SignIn.SignInCommand.ExecuteAsync(null);
+        Assert.Equal(Screen.Lobby, this._app.Screen);
+    }
+
+    [Fact]
+    public async Task Leaving_spotter_mode_during_a_set_saves_it_but_keeps_the_workout()
+    {
+        await this.StartWorkoutAsync();
+        this.Workout.ToggleSetCommand.Execute(null);
+        this._app.SwitchModeCommand.Execute(null);
+        Assert.Equal(["start back_squat 102.1 kg × 5", "end set", "disconnect"], this._connection.Log);
+        this._app.SwitchModeCommand.Execute(null);
+        Assert.Equal(Screen.Lobby, this._app.Screen);
+    }
+
+    [Fact]
+    public async Task A_web_page_opened_during_a_workout_returns_to_it()
+    {
+        await this.StartWorkoutAsync();
+        this._app.OpenProfileCommand.Execute(null);
+        Assert.Equal(Screen.WebPage, this._app.Screen);
+        Assert.Equal("← Back to workout", this._app.BackText);
+        this._app.ClosePageCommand.Execute(null);
+        Assert.Equal(Screen.UpNext, this._app.Screen);
+        this.Workout.EndWorkoutCommand.Execute(null);
+        Assert.Equal(Screen.Lobby, this._app.Screen);
+        Assert.Equal("← Back to lobby", this._app.BackText);
+    }
+
+    [Fact]
+    public async Task Back_never_ends_a_set_and_asks_before_ending_the_workout()
+    {
+        await this.StartWorkoutAsync();
+        this.Workout.ToggleSetCommand.Execute(null);
+        Assert.True(this._app.GoBack());
+        Assert.True(this.Workout.IsSetActive);
+        this.Workout.ToggleSetCommand.Execute(null);
+        Assert.True(this._app.GoBack());
+        Assert.Equal(Screen.Rest, this._app.Screen);
+        Assert.Contains("End this workout?", this._dialogs.Asked);
+        this._dialogs.Answer = true;
+        Assert.True(this._app.GoBack());
+        Assert.Equal(Screen.Lobby, this._app.Screen);
+    }
+
+    [Fact]
+    public async Task The_remote_starts_and_ends_sets_but_only_there()
+    {
+        await this.StartWorkoutAsync();
+        Assert.False(this._app.PressRemote());
+        this.Workout.BeginSetCommand.Execute(null);
+        Assert.True(this._app.PressRemote());
+        Assert.True(this.Workout.IsSetActive);
+        Assert.True(this._app.PressRemote());
+        Assert.True(this.Workout.IsSetActive);
+        this.Wait(1);
+        Assert.True(this._app.PressRemote());
+        Assert.Equal(Screen.Rest, this._app.Screen);
+        this.Wait(1);
+        Assert.True(this._app.PressRemote());
+        Assert.True(this.Workout.IsSetActive);
+        Assert.Equal(2, this.Workout.SetNumber);
+    }
+
+    [Fact]
+    public async Task Weights_change_in_the_unit_shown_and_each_exercise_keeps_its_own()
+    {
+        await this.StartWorkoutAsync();
+        this.Workout.HeavierCommand.Execute(null);
+        Assert.Equal("230 lb", this.Workout.Exercise.WeightText);
+        this.Workout.ToggleUnitCommand.Execute(null);
+        Assert.Equal("104.5 kg", this.Workout.Exercise.WeightText);
+        this.Workout.LighterCommand.Execute(null);
+        Assert.Equal("102 kg", this.Workout.Exercise.WeightText);
+        this.Workout.Exercises[2].Choose.Execute(null);
+        this.Workout.LighterCommand.Execute(null);
+        Assert.Equal("Bodyweight", this.Workout.Exercise.WeightText);
+        this.Workout.Exercises[0].Choose.Execute(null);
+        Assert.Equal("102 kg", this.Workout.Exercise.WeightText);
+    }
+
+    [Fact]
+    public async Task Changing_the_brains_address_carries_the_workout_on()
+    {
+        await this.StartWorkoutAsync();
+        this._app.ChangeBrainCommand.Execute(null);
+        await this.ConnectAsync();
+        Assert.Equal(["move"], this._connection.Log);
+        Assert.Equal(Screen.UpNext, this._app.Screen);
+        this._app.ChangeBrainCommand.Execute(null);
+        this._servers.ClientId = "another";
+        await this.ConnectAsync();
+        Assert.Equal(["move", "disconnect"], this._connection.Log);
+        Assert.Equal(Screen.SignIn, this._app.Screen);
+    }
+
+    [Fact]
     public void The_theme_is_remembered()
     {
         this._app.Themes.Single(t => t.Text == "Dark").Choose.Execute(null);
@@ -300,7 +460,25 @@ public sealed class AppTests : IDisposable
         Assert.Equal("Dark", this._app.Themes.Single(t => t.IsSelected).Text);
     }
 
+    private WorkoutViewModel Workout => this._app.Workout;
+
     private CompanionSession? _companion;
+
+    private async Task StartWorkoutAsync()
+    {
+        await this.SignInAsync();
+        this._app.StartWorkoutCommand.Execute(null);
+        this._connection.Log.Clear();
+    }
+
+    /// <summary>One second at a time, because each tick sets up the next.</summary>
+    private void Wait(int seconds)
+    {
+        for (int i = 0; i < seconds; i++)
+        {
+            this._time.Advance(TimeSpan.FromSeconds(1));
+        }
+    }
 
     private AppViewModel StartApp()
     {
@@ -310,7 +488,7 @@ public sealed class AppTests : IDisposable
         SignInSession session = new(http, this._browser, this._vault, settings, this._time);
         this._companion = new(this._link, new FakeCamera(), this._time);
         BrainSetupViewModel brainSetup = new(settings, api, session, this._network);
-        return new(settings, session, this._companion, this._webData, brainSetup, new(settings, api, session, this._dialogs), new(settings, api, session, this._network, this._time), this._dialog);
+        return new(settings, session, this._companion, this._webData, brainSetup, new(settings, api, session, this._dialogs), new(settings, api, session, this._network, this._time), new(this._connection, this._dialogs, this._time), this._dialog);
     }
 
     private Task ConnectAsync()
