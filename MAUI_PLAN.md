@@ -1,6 +1,6 @@
 # Moving the phone app to C# (.NET MAUI)
 
-**Status (2026-12-28):** agreed direction. Step 1 passed; no app code written yet. The Kotlin app is still the working app, and `DESIGN.md` describes it. This plan is for review by everyone working on the repo, human or AI.
+**Status (2026-12-28):** steps 1 to 3 are done, and step 4 (the one-phone workout) is next. The Kotlin app is still the one to work out with, and `DESIGN.md` describes it. This plan is for review by everyone working on the repo, human or AI.
 
 ## Why
 
@@ -110,7 +110,7 @@ Not explained for certain: one set's first companion frame came 3.5 seconds late
 
 **Done when:** you can sign in and see your gyms, and a second sign-in with another account shows nothing from the first.
 
-**Status:** built. Setup, wrong addresses, the Back button, companion pairing, and the light and dark themes were checked on the Pixel 5, and so were signing in, the lobby, the menu, Gym Builder and signing out. The home-network prompt on Android 17 still needs checking. A second account is covered only by automated tests so far: the sign-in provider has one user, so trying it on a phone waits until there is another.
+**Status:** done. Setup, wrong addresses, the Back button, companion pairing, and the light and dark themes were checked on the Pixel 5, and so were signing in, the lobby, the menu, Gym Builder and signing out. On the Fold, the home-network prompt (Android 17) and rotating the screen work too. A second account is covered only by automated tests so far: the sign-in provider has one user, so trying it on a phone waits until there is another.
 
 Differs from the Kotlin app on purpose:
 - The saved sign-in is deleted only when the provider says it has ended, never because the phone is offline.
