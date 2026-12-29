@@ -1,8 +1,12 @@
+using Android;
+using Android.Content.PM;
 using Android.Webkit;
+using AndroidX.Core.Content;
 using AndroidX.Core.View;
 using SpotCheck.Phone.Core.Account;
 using SpotCheck.Phone.Core.Screens;
 using SpotCheck.Phone.Core.Settings;
+using SpotCheck.Phone.Core.Workout;
 
 namespace SpotCheck.Phone.App;
 
@@ -50,6 +54,13 @@ internal sealed class AndroidLocalNetworkAccess : ILocalNetworkAccess
     {
         public override (string androidPermission, bool isRuntime)[] RequiredPermissions => [("android.permission.ACCESS_LOCAL_NETWORK", true)];
     }
+}
+
+internal sealed class AndroidCameraAccess : ICameraAccess
+{
+    public bool IsAllowed => ContextCompat.CheckSelfPermission(Platform.AppContext, Manifest.Permission.Camera) == Permission.Granted;
+    public async Task<bool> RequestAsync() => await Permissions.RequestAsync<Permissions.Camera>().ConfigureAwait(false) == PermissionStatus.Granted;
+    public void OpenSettings() => AppInfo.Current.ShowSettingsUI();
 }
 
 internal sealed class AndroidWebData : IWebData

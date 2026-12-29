@@ -97,7 +97,7 @@ public sealed partial class AppViewModel : ObservableObject
     [ObservableProperty]
     public partial IReadOnlyList<Choice> Themes { get; private set; }
 
-    private bool IsInWorkout => this.Screen is Screen.UpNext or Screen.LiveSet or Screen.Rest;
+    private bool IsInWorkout => this.Screen is Screen.UpNext or Screen.Alignment or Screen.LiveSet or Screen.Rest;
     public bool IsSpotter => this.Mode == AppMode.Spotter;
     public bool HasPage => this.Page is not null;
     public BrainStatus Status => this.Workout.IsOn ? this.Workout.Status : this.Lobby.Status;
@@ -116,6 +116,8 @@ public sealed partial class AppViewModel : ObservableObject
     {
         this._isVisible = true;
         this.WatchBrain();
+        // The camera may have been allowed on the settings page.
+        this.Workout.OnShown(this.IsInWorkout);
         if (this.Screen == Screen.SignIn && this.SignIn.IsIdle)
         {
             await this.SignIn.OpenAsync(this.SignIn.Problem).ConfigureAwait(true);
@@ -309,6 +311,7 @@ public sealed partial class AppViewModel : ObservableObject
         }
         bool isNewSignIn = next == Screen.SignIn && this.Screen != Screen.SignIn;
         this.Screen = next;
+        this.Workout.OnShown(this.IsInWorkout);
         this.WatchBrain();
         if (isNewSignIn)
         {
@@ -326,6 +329,7 @@ public sealed partial class AppViewModel : ObservableObject
         _ => this.Workout.Step switch
         {
             WorkoutStep.UpNext => Screen.UpNext,
+            WorkoutStep.Alignment => Screen.Alignment,
             WorkoutStep.LiveSet => Screen.LiveSet,
             WorkoutStep.Rest => Screen.Rest,
             _ => Screen.Lobby,

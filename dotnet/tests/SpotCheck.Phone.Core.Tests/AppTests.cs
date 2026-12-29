@@ -23,6 +23,9 @@ public sealed class AppTests : IDisposable
     private readonly FakeTimeProvider _time = new();
     private readonly FakeLink _link = new();
     private readonly FakeConnection _connection = new();
+    private readonly FakeCamera _camera = new();
+    private readonly FakeCameraAccess _cameraAccess = new();
+    private readonly FakeSpeaker _speaker = new();
     private readonly SynchronizationContext? _before = SynchronizationContext.Current;
     private AppViewModel _app;
 
@@ -452,6 +455,127 @@ public sealed class AppTests : IDisposable
     }
 
     [Fact]
+    public async Task The_camera_is_on_only_while_lining_up_and_during_a_set()
+    {
+        await this.StartWorkoutAsync();
+        Assert.True(this._camera.IsLoaded);
+        Assert.False(this._camera.IsOn);
+        this.Workout.AlignCameraCommand.Execute(null);
+        Assert.Equal(Screen.Alignment, this._app.Screen);
+        Assert.True(this._camera.IsOn);
+        this.Workout.BeginSetCommand.Execute(null);
+        this.Wait(3);
+        Assert.True(this.Workout.IsSetActive);
+        Assert.Equal(1, this._camera.TimesTurnedOn);
+        this.Workout.ToggleSetCommand.Execute(null);
+        Assert.False(this._camera.IsOn);
+        this.Workout.BeginNextSetCommand.Execute(null);
+        Assert.True(this._camera.IsOn);
+        Assert.True(this._app.GoBack());
+        Assert.False(this._camera.IsOn);
+        this.Workout.EndWorkoutCommand.Execute(null);
+        Assert.False(this._camera.IsLoaded);
+    }
+
+    [Fact]
+    public async Task A_web_page_turns_the_camera_off_unless_a_set_is_on()
+    {
+        await this.StartWorkoutAsync();
+        this.Workout.AlignCameraCommand.Execute(null);
+        this._app.OpenProfileCommand.Execute(null);
+        Assert.False(this._camera.IsOn);
+        this._app.ClosePageCommand.Execute(null);
+        Assert.True(this._camera.IsOn);
+        this.Workout.BeginSetCommand.Execute(null);
+        this.Workout.ToggleSetCommand.Execute(null);
+        this._app.OpenProfileCommand.Execute(null);
+        Assert.True(this._camera.IsOn);
+        this._app.SignOutCommand.Execute(null);
+        Assert.False(this._camera.IsOn);
+    }
+
+    [Fact]
+    public async Task Poses_go_to_the_brain_only_during_a_set()
+    {
+        await this.StartWorkoutAsync();
+        this.Workout.AlignCameraCommand.Execute(null);
+        Assert.Equal("Starting the camera…", this.Workout.CameraText);
+        this._camera.See(null);
+        Assert.Equal("Looking for you…", this.Workout.CameraText);
+        this._camera.See(Poses.Standing());
+        Assert.True(this.Workout.IsLinedUp);
+        Assert.Equal("Full body in view ✓", this.Workout.AlignmentText);
+        Assert.StartsWith("Front view", this.Workout.CameraText);
+        Assert.Empty(this._connection.Poses);
+        this.Workout.BeginSetCommand.Execute(null);
+        this._camera.See(Poses.Standing());
+        Assert.Empty(this._connection.Poses);
+        this.Wait(3);
+        this._camera.See(Poses.Standing());
+        this._camera.See(null);
+        Assert.Single(this._connection.Poses);
+        this.Workout.ToggleSetCommand.Execute(null);
+        this._camera.See(Poses.Standing());
+        Assert.Single(this._connection.Poses);
+        Assert.Null(this.Workout.Lifter);
+    }
+
+    [Fact]
+    public async Task A_lifter_who_left_stops_showing()
+    {
+        await this.StartWorkoutAsync();
+        this.Workout.AlignCameraCommand.Execute(null);
+        this._camera.See(Poses.Standing());
+        this._camera.See(null);
+        Assert.NotNull(this.Workout.Lifter);
+        this.Wait(1);
+        Assert.Null(this.Workout.Lifter);
+        Assert.False(this.Workout.IsLinedUp);
+        Assert.Equal(this.Workout.Exercise.CameraHint, this.Workout.AlignmentText);
+    }
+
+    [Fact]
+    public async Task Without_the_camera_permission_it_says_so_and_can_be_fixed()
+    {
+        await this.StartWorkoutAsync();
+        this._connection.Become(ConnectionState.Connected);
+        this._cameraAccess.IsAllowed = false;
+        this.Workout.AlignCameraCommand.Execute(null);
+        Assert.True(this.Workout.IsCameraBlocked);
+        Assert.False(this._camera.IsOn);
+        Assert.Contains("isn't allowed to use the camera", this.Workout.LiveProblem);
+        int asked = this._cameraAccess.Asked;
+        await this._app.OnShownAsync();
+        Assert.Equal(asked, this._cameraAccess.Asked);
+        await this.Workout.AllowCameraCommand.ExecuteAsync(null);
+        Assert.Equal(1, this._cameraAccess.TimesSettingsOpened);
+        this._cameraAccess.IsAllowed = true;
+        await this._app.OnShownAsync();
+        Assert.False(this.Workout.HasLiveProblem);
+        Assert.True(this._camera.IsOn);
+    }
+
+    [Fact]
+    public async Task Cues_are_spoken_and_mark_joints_for_a_moment()
+    {
+        await this.StartWorkoutAsync();
+        this.Workout.ToggleSetCommand.Execute(null);
+        this._connection.Say("Knees out", 0, 25, 26);
+        Assert.Equal([25, 26], this.Workout.RedJoints);
+        this.Wait(2);
+        Assert.NotEmpty(this.Workout.RedJoints);
+        this.Wait(1);
+        Assert.Empty(this.Workout.RedJoints);
+        this._connection.Say("Knees out", 0, 25, 26);
+        this._connection.CountRep(1);
+        Assert.Empty(this.Workout.RedJoints);
+        Assert.Equal("Knees out", this.Workout.Cue);
+        this.Workout.ToggleSetCommand.Execute(null);
+        this._connection.Say("Good set", 1);
+        Assert.Equal(["Go (Duck)", "Knees out (Duck)", "Knees out (Duck)", "Set ended (Duck)", "Good set (Duck)"], this._speaker.Said);
+    }
+
+    [Fact]
     public void The_theme_is_remembered()
     {
         this._app.Themes.Single(t => t.Text == "Dark").Choose.Execute(null);
@@ -488,7 +612,7 @@ public sealed class AppTests : IDisposable
         SignInSession session = new(http, this._browser, this._vault, settings, this._time);
         this._companion = new(this._link, new FakeCamera(), this._time);
         BrainSetupViewModel brainSetup = new(settings, api, session, this._network);
-        return new(settings, session, this._companion, this._webData, brainSetup, new(settings, api, session, this._dialogs), new(settings, api, session, this._network, this._time), new(this._connection, this._dialogs, this._time), this._dialog);
+        return new(settings, session, this._companion, this._webData, brainSetup, new(settings, api, session, this._dialogs), new(settings, api, session, this._network, this._time), new(this._connection, this._dialogs, new(this._camera, this._time), this._cameraAccess, this._speaker, this._time), this._dialog);
     }
 
     private Task ConnectAsync()

@@ -3,9 +3,11 @@ using System.Text;
 using System.Text.Json;
 using System.Web;
 using SpotCheck.Phone.Core.Account;
+using SpotCheck.Phone.Core.Camera;
 using SpotCheck.Phone.Core.Companion;
 using SpotCheck.Phone.Core.Screens;
 using SpotCheck.Phone.Core.Settings;
+using SpotCheck.Phone.Core.Workout;
 using SpotCheck.Protocol;
 
 namespace SpotCheck.Phone.Core.Tests;
@@ -212,6 +214,24 @@ internal sealed class FakeCamera : IPoseCamera
     {
         this.IsOn = true;
         this.TimesTurnedOn++;
+    }
+}
+
+internal sealed class FakeCameraAccess : ICameraAccess
+{
+    public bool IsAllowed { get; set; } = true;
+
+    /// <summary>What the person answers when asked.</summary>
+    public bool Answer { get; set; }
+    public int Asked { get; private set; }
+    public int TimesSettingsOpened { get; private set; }
+    public void OpenSettings() => this.TimesSettingsOpened++;
+
+    public Task<bool> RequestAsync()
+    {
+        this.Asked++;
+        this.IsAllowed = this.Answer;
+        return Task.FromResult(this.Answer);
     }
 }
 

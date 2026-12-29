@@ -36,6 +36,6 @@
   <ItemGroup>
     <MauiIcon Include="Resources\AppIcon\appicon_background.svg" ForegroundFile="Resources\AppIcon\appicon_foreground.png" Color="#0D1420" />
     <MauiFont Include="Resources\Fonts\montserrat.ttf" />
-    <MauiAsset Include="$(PoseModels)pose_landmarker_lite.task" LogicalName="pose_landmarker_lite.task" />
+    <MauiAsset Include="$(PoseModels)pose_landmarker_*.task" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

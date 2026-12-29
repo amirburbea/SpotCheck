@@ -1,6 +1,6 @@
 # Moving the phone app to C# (.NET MAUI)
 
-**Status (2026-12-28):** steps 1 to 3 are done, and step 4 (the one-phone workout) is under way. The Kotlin app is still the one to work out with, and `DESIGN.md` describes it. This plan is for review by everyone working on the repo, human or AI.
+**Status (2026-12-29):** steps 1 to 3 are done, and step 4 (the one-phone workout) is under way. The Kotlin app is still the one to work out with, and `DESIGN.md` describes it. This plan is for review by everyone working on the repo, human or AI.
 
 ## Why
 
@@ -128,7 +128,8 @@ The Windows target wasn't tried. It would need stand-ins for the camera, Bluetoo
 
 **Status:** under way.
 - Done: the Brain connection, Up Next, countdown, live set, rest, exercise picker, remote button and save status. On the Pixel 5, a set ended while the connection was cut was saved after it came back. That was tested over USB with a made-up sign-in and no camera.
-- Still to do: the camera with alignment, the skeleton and rep counting; spoken cues; sticking with the lifter. Until then the live set says that reps aren't counted.
+- Alignment, the skeleton, sending poses to the Brain, and spoken cues are written. Tried on the Pixel 5 with the real sign-in on 2026-12-29: in a 20-second set, the Brain got 15.0 poses per second with no gap over 0.11 s, and the set was saved. Only the upper body was in view, so no reps were expected.
+- **Not yet tried:** counting real reps, form cues and red joints, a second person in view, music getting quieter, and a Wi-Fi drop with the camera on.
 - The Brain has no rules for the plank yet (there is a draft in `exercises/drafts/`), so it refuses those sets and they aren't saved. The C# app says so.
 
 Differs from the Kotlin app on purpose:
@@ -137,6 +138,11 @@ Differs from the Kotlin app on purpose:
 - A set the Brain refused is reported as not saved.
 - A set with no reps says so instead of "Clean reps!".
 - The Ask Coach button is left out until it does something.
+- The skeleton keeps the camera's proportions instead of being stretched to fill the screen, and the dashed line is the edge of what the camera sees.
+- In landscape, the skeleton takes one half of the screen and everything else the other.
+- Opening a web page turns the camera off, except during a set, because the privacy banner isn't on that page.
+- Without the camera permission it says that reps aren't counted. The Kotlin app plays a made-up squat instead and sends it to the Brain.
+- The companion also stays with whoever is nearest to where the lifter just was. The Kotlin companion takes the first person the model lists.
 
 ### 5. Main phone with companions
 - Finding, pairing and unpairing companions, keeping their slots, clock sync, noticing a silent one and reconnecting to it.

@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using Microsoft.Extensions.Time.Testing;
+using SpotCheck.Phone.Core.Camera;
 using SpotCheck.Phone.Core.Companion;
 using SpotCheck.Protocol;
 using Xunit;

@@ -18,7 +18,8 @@
                         <Label Text="New lift" IsVisible="{Binding Workout.Exercise.IsNew}" Style="{StaticResource Muted}" FontAttributes="Bold" TextColor="{AppThemeBinding Light={StaticResource AccentLight}, Dark={StaticResource AccentDark}}" />
                         <Label Text="{Binding Workout.TargetText}" Style="{StaticResource Muted}" />
                         <workout:WeightPicker />
-                        <Button Text="Start Set" Command="{Binding Workout.BeginSetCommand}" Style="{StaticResource Primary}" />
+                        <Button Text="Align Camera &amp; Start" Command="{Binding Workout.AlignCameraCommand}" Style="{StaticResource Primary}" />
+                        <Button Text="Skip Alignment" Command="{Binding Workout.BeginSetCommand}" Style="{StaticResource Secondary}" />
                     </VerticalStackLayout>
                 </Border>
 

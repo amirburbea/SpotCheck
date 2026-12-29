@@ -41,6 +41,9 @@ public interface IBrainConnection
     public void RetryNow();
     public void StartSet(string exerciseId, double weightKg, int targetReps);
     public void EndSet();
+
+    /// <summary>A pose for the set in progress. Dropped while disconnected, because a late one is no use. Call it from any thread.</summary>
+    public void SendPose(PoseFrame frame);
     public void EndWorkout();
 
     /// <summary>Sends what is already waiting to go, then hangs up.</summary>
@@ -156,6 +159,16 @@ public sealed class BrainConnection(string deviceName, Func<Task<string>> getTok
             this.SendUntilAnswered(request.CorrelationId, MessageType.EndSetRequest, request);
         }
         this.Changed?.Invoke();
+    }
+
+    public void SendPose(PoseFrame frame)
+    {
+        Span<byte> buffer = stackalloc byte[PoseFrame.FrameSizeWithWorld];
+        byte[] message = buffer[..PoseFrame.EncodeFrame(frame, buffer)].ToArray();
+        lock (this._gate)
+        {
+            this._outbox?.Writer.TryWrite(message);
+        }
     }
 
     public void EndWorkout()

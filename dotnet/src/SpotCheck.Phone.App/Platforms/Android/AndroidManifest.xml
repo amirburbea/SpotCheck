@@ -10,8 +10,11 @@
   <uses-feature android:name="android.hardware.camera.any" android:required="false" />
   <!-- A Brain at home has no certificate, so plain http has to work. -->
   <application android:allowBackup="false" android:supportsRtl="true" android:usesCleartextTraffic="true" />
-  <!-- To find the browser for signing in. -->
+  <!-- To find the browser for signing in, and the voice for spoken cues. -->
   <queries>
+    <intent>
+      <action android:name="android.intent.action.TTS_SERVICE" />
+    </intent>
     <intent>
       <action android:name="android.support.customtabs.action.CustomTabsService" />
     </intent>

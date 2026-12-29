@@ -21,7 +21,7 @@ public partial class RootPage : ContentPage
         this.Unloaded += (_, _) => app.PropertyChanged -= this.OnAppChanged;
     }
 
-    private bool IsBlackScreen => this._app.Screen is Screen.Companion or Screen.LiveSet;
+    private bool IsBlackScreen => this._app.Screen is Screen.Companion or Screen.Alignment or Screen.LiveSet;
 
     protected override bool OnBackButtonPressed() => this._app.GoBack() || base.OnBackButtonPressed();
 
@@ -66,6 +66,7 @@ public partial class RootPage : ContentPage
             Screen.SignIn => this._services.GetRequiredService<SignInView>(),
             Screen.Lobby => this._services.GetRequiredService<LobbyView>(),
             Screen.UpNext => this._services.GetRequiredService<UpNextView>(),
+            Screen.Alignment => this._services.GetRequiredService<AlignmentView>(),
             Screen.LiveSet => this._services.GetRequiredService<LiveSetView>(),
             Screen.Rest => this._services.GetRequiredService<RestView>(),
             Screen.WebPage => this._services.GetRequiredService<WebPageView>(),

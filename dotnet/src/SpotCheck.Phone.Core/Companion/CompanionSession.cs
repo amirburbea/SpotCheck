@@ -1,3 +1,4 @@
+using SpotCheck.Phone.Core.Camera;
 using SpotCheck.Protocol;
 
 namespace SpotCheck.Phone.Core.Companion;
@@ -20,8 +21,8 @@ public sealed class CompanionSession : IDisposable
     private const int MaxFps = 24;
     private readonly ICompanionLink _link;
     private readonly IPoseCamera _camera;
-    private readonly TimeProvider _time;
     private readonly ITimer _cameraOffTimer;
+    private readonly FrameRate _rate;
     private readonly Lock _gate = new();
     private bool _isRunning;
     private bool _isCameraOn;
@@ -29,15 +30,12 @@ public sealed class CompanionSession : IDisposable
     private SensorControl _control = SensorControl.Resting;
     private BodyView _body;
     private long _lastFrameMs;
-    private long _fpsWindowStart;
-    private int _fpsWindowFrames;
-    private int _fps;
 
     public CompanionSession(ICompanionLink link, IPoseCamera camera, TimeProvider time)
     {
         this._link = link;
         this._camera = camera;
-        this._time = time;
+        this._rate = new(time);
         this._cameraOffTimer = time.CreateTimer(_ => this.OnCameraNoLongerNeeded(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         link.ControlReceived += this.OnControl;
         link.Changed += this.OnLinkChanged;
@@ -56,7 +54,7 @@ public sealed class CompanionSession : IDisposable
             {
                 // The link only measures while sending, so its last rate would stay on screen between sets.
                 int bytesPerSecond = this._control.Mode == SensorMode.Idle ? 0 : this._link.BytesPerSecond;
-                return new(this._link.State, this._control.Mode, this._isCameraOn, this._fps, this._body, bytesPerSecond);
+                return new(this._link.State, this._control.Mode, this._isCameraOn, this._rate.Fps, this._body, bytesPerSecond);
             }
         }
     }
@@ -165,7 +163,7 @@ public sealed class CompanionSession : IDisposable
                 return;
             }
             BodyView body = BodyViews.Of(frame);
-            hasNews = this.CountFrame() | body != this._body;
+            hasNews = this._rate.Count() | body != this._body;
             this._body = body;
         }
         if (frame is not null)
@@ -178,32 +176,11 @@ public sealed class CompanionSession : IDisposable
         }
     }
 
-    /// <summary>True when a new rate is ready, about once a second.</summary>
-    private bool CountFrame()
-    {
-        if (this._fpsWindowFrames++ == 0)
-        {
-            this._fpsWindowStart = this._time.GetTimestamp();
-            return false;
-        }
-        TimeSpan elapsed = this._time.GetElapsedTime(this._fpsWindowStart);
-        if (elapsed < TimeSpan.FromSeconds(1))
-        {
-            return false;
-        }
-        // The first frame only starts the clock.
-        this._fps = (int)Math.Round((this._fpsWindowFrames - 1) / elapsed.TotalSeconds);
-        this._fpsWindowFrames = 1;
-        this._fpsWindowStart = this._time.GetTimestamp();
-        return true;
-    }
-
     private void Rest()
     {
         this._control = SensorControl.Resting;
         this._body = BodyView.None;
-        this._fps = 0;
-        this._fpsWindowFrames = 0;
+        this._rate.Reset();
     }
 
     private void TurnCameraOffAfter(TimeSpan delay)

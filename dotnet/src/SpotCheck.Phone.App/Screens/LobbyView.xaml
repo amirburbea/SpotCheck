@@ -44,7 +44,6 @@
                         <Label Text="Full Body Strength" Style="{StaticResource Heading}" />
                         <Label Text="Barbell Back Squat · Romanian Deadlift · Pull-Up · Forearm Plank" Style="{StaticResource Muted}" />
                         <Button Text="Start Workout" Command="{Binding StartWorkoutCommand}" Style="{StaticResource Primary}" />
-                        <Label Text="The camera isn't part of workouts here yet. Use the Kotlin app for real ones." Style="{StaticResource Muted}" FontSize="13" HorizontalTextAlignment="Center" />
                     </VerticalStackLayout>
                 </Border>
             </VerticalStackLayout>

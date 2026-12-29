@@ -1,6 +1,6 @@
 using SpotCheck.Protocol;
 
-namespace SpotCheck.Phone.Core.Companion;
+namespace SpotCheck.Phone.Core.Camera;
 
 /// <summary>How much of the lifter the camera can see.</summary>
 public enum BodyView

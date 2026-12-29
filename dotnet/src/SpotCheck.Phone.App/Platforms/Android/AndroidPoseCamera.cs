@@ -15,30 +15,42 @@ using MediaPipe.Tasks.Components.Containers;
 using MediaPipe.Tasks.Core;
 using MediaPipe.Tasks.Vision.Core;
 using MediaPipe.Tasks.Vision.PoseLandmarker;
-using SpotCheck.Phone.Core.Companion;
+using SpotCheck.Phone.Core.Camera;
 using SpotCheck.Protocol;
 using Size = Android.Util.Size;
 
 namespace SpotCheck.Phone.App;
 
+/// <summary>How one use of the camera differs from the other.</summary>
+/// <param name="IsSmoothed">Steadies the skeleton. The main phone draws it; a companion doesn't.</param>
+internal sealed record PoseCameraSetup(byte Slot, string Model, float MinConfidence, bool IsSmoothed)
+{
+    /// <summary>As in <c>CameraXMediaPipePoseSource.kt</c>.</summary>
+    public static readonly PoseCameraSetup MainPhone = new(0, "pose_landmarker_full.task", 0.6f, true);
+
+    /// <summary>As in <c>CompanionPosePipeline.kt</c>. The smaller model, because its phone may be older.</summary>
+    public static readonly PoseCameraSetup Companion = new(1, "pose_landmarker_lite.task", 0.55f, false);
+}
+
 /// <summary>
-/// The companion's camera and pose detection, set up like <c>CompanionPosePipeline.kt</c>.
+/// The camera and pose detection.
 /// Only <c>ImageAnalysis</c> is ever used: no preview, no recording. That is the promise on the privacy banner.
 /// </summary>
 internal sealed class AndroidPoseCamera : Java.Lang.Object, IPoseCamera, ImageAnalysis.IAnalyzer, OutputHandler.IResultListener
 {
     private const string Tag = "SpotCheckPose";
-    private const string Model = "pose_landmarker_lite.task";
-    private const float MinConfidence = 0.55f;
 
     /// <summary>Two, so a passer-by doesn't replace the lifter.</summary>
     private const int MaxPeople = 2;
+    private static readonly int[] TorsoJoints = [11, 12, 23, 24];
 
+    private readonly PoseCameraSetup _setup;
     private readonly Context _context = Platform.AppContext;
     private readonly IExecutorService _worker = Executors.NewSingleThreadExecutor()!;
     private readonly Lock _modelGate = new();
     private readonly Upright _upright;
     private PoseLandmarker? _model;
+    private volatile LifterTracker _tracker;
     private ProcessCameraProvider? _provider;
     private ImageAnalysis? _analysis;
     private volatile bool _isLoaded;
@@ -49,7 +61,12 @@ internal sealed class AndroidPoseCamera : Java.Lang.Object, IPoseCamera, ImageAn
     private bool _hasSeenPicture;
     private bool _hasSeenPerson;
 
-    public AndroidPoseCamera() => this._upright = new Upright(this._context, this);
+    public AndroidPoseCamera(PoseCameraSetup setup)
+    {
+        this._setup = setup;
+        this._tracker = new(setup.IsSmoothed);
+        this._upright = new Upright(this._context, this);
+    }
 
     public Func<long, bool>? WantsFrame { get; set; }
     public event Action<PoseFrame?>? Looked;
@@ -91,6 +108,7 @@ internal sealed class AndroidPoseCamera : Java.Lang.Object, IPoseCamera, ImageAn
         this._turnedOnMs = SystemClock.ElapsedRealtime();
         this._hasSeenPicture = false;
         this._hasSeenPerson = false;
+        this._tracker = new(this._setup.IsSmoothed);
         this._isOn = true;
         MainThread.BeginInvokeOnMainThread(() =>
         {
@@ -153,12 +171,12 @@ internal sealed class AndroidPoseCamera : Java.Lang.Object, IPoseCamera, ImageAn
         try
         {
             PoseLandmarker.PoseLandmarkerOptions options = PoseLandmarker.PoseLandmarkerOptions.InvokeBuilder()!
-                .SetBaseOptions(BaseOptions.InvokeBuilder()!.SetModelAssetPath(Model)!.SetDelegate(processor)!.Build()!)!
+                .SetBaseOptions(BaseOptions.InvokeBuilder()!.SetModelAssetPath(this._setup.Model)!.SetDelegate(processor)!.Build()!)!
                 .SetRunningMode(RunningMode.LiveStream)!
                 .SetNumPoses(Java.Lang.Integer.ValueOf(MaxPeople))!
-                .SetMinPoseDetectionConfidence(Java.Lang.Float.ValueOf(MinConfidence))!
-                .SetMinPosePresenceConfidence(Java.Lang.Float.ValueOf(MinConfidence))!
-                .SetMinTrackingConfidence(Java.Lang.Float.ValueOf(MinConfidence))!
+                .SetMinPoseDetectionConfidence(Java.Lang.Float.ValueOf(this._setup.MinConfidence))!
+                .SetMinPosePresenceConfidence(Java.Lang.Float.ValueOf(this._setup.MinConfidence))!
+                .SetMinTrackingConfidence(Java.Lang.Float.ValueOf(this._setup.MinConfidence))!
                 .SetResultListener(this)!
                 .Build()!;
             PoseLandmarker? model = PoseLandmarker.CreateFromOptions(this._context, options);
@@ -239,10 +257,12 @@ internal sealed class AndroidPoseCamera : Java.Lang.Object, IPoseCamera, ImageAn
     private PoseFrame? ToFrame(PoseLandmarkerResult result)
     {
         IList<IList<NormalizedLandmark>> people = result.Landmarks()!;
-        if (people.Count == 0 || people[0].Count < PoseFrame.LandmarkCount)
+        if (people.Count == 0 || people.Any(p => p.Count < PoseFrame.LandmarkCount))
         {
             return null;
         }
+        LifterTracker tracker = this._tracker;
+        int lifter = tracker.Pick([.. people.Select(TorsoOf)]);
         if (!this._hasSeenPerson)
         {
             this._hasSeenPerson = true;
@@ -251,25 +271,25 @@ internal sealed class AndroidPoseCamera : Java.Lang.Object, IPoseCamera, ImageAn
         ImageLandmark[] image = new ImageLandmark[PoseFrame.LandmarkCount];
         for (int i = 0; i < image.Length; i++)
         {
-            using NormalizedLandmark joint = people[0][i];
+            using NormalizedLandmark joint = people[lifter][i];
             float x = joint.X(), y = joint.Y();
             bool isInPicture = x is >= 0 and <= 1 && y is >= 0 and <= 1;
             image[i] = new ImageLandmark(Math.Clamp(x, 0, 1), Math.Clamp(y, 0, 1), isInPicture ? ValueOr(joint.Visibility(), 0.9f) : 0);
         }
         Vector3[]? world = null;
         IList<IList<Landmark>> worldPeople = result.WorldLandmarks()!;
-        if (worldPeople.Count > 0 && worldPeople[0].Count >= PoseFrame.LandmarkCount)
+        if (worldPeople.Count > lifter && worldPeople[lifter].Count >= PoseFrame.LandmarkCount)
         {
             world = new Vector3[PoseFrame.LandmarkCount];
             for (int i = 0; i < world.Length; i++)
             {
-                using Landmark joint = worldPeople[0][i];
+                using Landmark joint = worldPeople[lifter][i];
                 world[i] = new Vector3(joint.X(), joint.Y(), joint.Z());
             }
         }
         return new PoseFrame
         {
-            CameraSlot = 1,
+            CameraSlot = this._setup.Slot,
             FrameSeq = (uint)Interlocked.Increment(ref this._frameSeq),
             TsDeltaMs = (int)(result.TimestampMs() & 0x7FFFFFFF),
             Flags = PoseFrameFlags.TargetLocked
@@ -277,9 +297,21 @@ internal sealed class AndroidPoseCamera : Java.Lang.Object, IPoseCamera, ImageAn
                 | (people.Count > 1 ? PoseFrameFlags.MultiPerson : PoseFrameFlags.None),
             TargetScore = 0.9f,
             AspectRatio = this._aspectRatio,
-            ImageLandmarks = image,
+            ImageLandmarks = tracker.Steady(image),
             WorldLandmarks = world,
         };
+    }
+
+    /// <summary>The middle of the shoulders and hips.</summary>
+    private static Vector2 TorsoOf(IList<NormalizedLandmark> person)
+    {
+        Vector2 sum = Vector2.Zero;
+        foreach (int i in TorsoJoints)
+        {
+            using NormalizedLandmark joint = person[i];
+            sum += new Vector2(joint.X(), joint.Y());
+        }
+        return sum / TorsoJoints.Length;
     }
 
     private static float ValueOr(Java.Util.Optional? optional, float fallback)

@@ -9,6 +9,7 @@ public enum Screen
     SignIn,
     Lobby,
     UpNext,
+    Alignment,
     LiveSet,
     Rest,
     WebPage,

@@ -97,6 +97,18 @@ public sealed class BrainConnectionTests : IDisposable
     }
 
     [Fact]
+    public async Task Poses_arrive_whole_and_are_dropped_while_disconnected()
+    {
+        this._connection.SendPose(Poses.Standing(1));
+        Link first = await this.ConnectAsync();
+        this._connection.SendPose(Poses.Standing(2));
+        PoseFrame arrived = PoseFrame.DecodeBody(await first.NextAsync(MessageType.PoseFrame));
+        Assert.Equal(2u, arrived.FrameSeq);
+        Assert.Equal(0.6f, arrived.ImageLandmarks[11].X, 0.01f);
+        Assert.Equal(PoseFrame.LandmarkCount, arrived.WorldLandmarks!.Length);
+    }
+
+    [Fact]
     public async Task A_restarted_brain_is_told_about_the_set_in_progress()
     {
         Link first = await this.ConnectAsync();

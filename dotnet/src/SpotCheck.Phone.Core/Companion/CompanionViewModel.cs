@@ -1,5 +1,6 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
+using SpotCheck.Phone.Core.Camera;
 
 namespace SpotCheck.Phone.Core.Companion;
 

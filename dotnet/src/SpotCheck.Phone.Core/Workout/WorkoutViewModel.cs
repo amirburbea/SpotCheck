@@ -1,7 +1,9 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SpotCheck.Phone.Core.Brain;
+using SpotCheck.Phone.Core.Camera;
 using SpotCheck.Phone.Core.Screens;
+using SpotCheck.Protocol;
 using SpotCheck.Protocol.V1;
 
 namespace SpotCheck.Phone.Core.Workout;
@@ -11,6 +13,9 @@ public enum WorkoutStep
     /// <summary>No workout is going on.</summary>
     None,
     UpNext,
+
+    /// <summary>Lining up the camera.</summary>
+    Alignment,
     LiveSet,
     Rest,
 }
@@ -20,12 +25,17 @@ public sealed partial class WorkoutViewModel : ObservableObject
 {
     private const int CountdownSeconds = 3;
     private const string RefusedText = "The Brain didn't accept this set. It won't be counted or saved.";
+    private const string BlockedText = "SpotCheck isn't allowed to use the camera. Reps aren't being counted.";
     private static readonly TimeSpan Second = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan GoStaysFor = TimeSpan.FromSeconds(1.5);
     private static readonly TimeSpan CueStaysFor = TimeSpan.FromSeconds(3.5);
+    private static readonly TimeSpan RedStaysFor = TimeSpan.FromSeconds(2.5);
 
     private readonly IBrainConnection _connection;
     private readonly IDialogs _dialogs;
+    private readonly WorkoutCamera _camera;
+    private readonly ICameraAccess _cameraAccess;
+    private readonly ICueSpeaker _speaker;
     private readonly TimeProvider _time;
     private readonly SynchronizationContext? _ui = SynchronizationContext.Current;
     private List<Exercise> _plan = [.. Exercise.Plan];
@@ -36,18 +46,32 @@ public sealed partial class WorkoutViewModel : ObservableObject
     private long _lastPress;
     private int _countdown;
     private CancellationTokenSource? _clock;
+    private bool _isShown = true;
+    private Task<bool>? _askingForCamera;
 
     /// <summary>Go up when their text changes, so clearing an old one leaves a newer one alone.</summary>
     private int _bannerId;
     private int _cueId;
+    private int _redId;
 
-    public WorkoutViewModel(IBrainConnection connection, IDialogs dialogs, TimeProvider time)
+    public WorkoutViewModel(IBrainConnection connection, IDialogs dialogs, WorkoutCamera camera, ICameraAccess cameraAccess, ICueSpeaker speaker, TimeProvider time)
     {
         this._connection = connection;
         this._dialogs = dialogs;
+        this._camera = camera;
+        this._cameraAccess = cameraAccess;
+        this._speaker = speaker;
         this._time = time;
         connection.Changed += () => this.OnUi(this.ShowConnection);
         connection.CueReceived += cue => this.OnUi(() => this.ShowCue(cue));
+        camera.Changed += () => this.OnUi(this.ShowCamera);
+        camera.Saw += frame =>
+        {
+            if (this.IsSetActive)
+            {
+                connection.SendPose(frame);
+            }
+        };
         this.Exercises = this.ListExercises();
     }
 
@@ -74,6 +98,7 @@ public sealed partial class WorkoutViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(LighterText))]
     [NotifyPropertyChangedFor(nameof(HeavierText))]
     [NotifyPropertyChangedFor(nameof(CuesText))]
+    [NotifyPropertyChangedFor(nameof(AlignmentText))]
     [NotifyPropertyChangedFor(nameof(HasMoreSets))]
     [NotifyPropertyChangedFor(nameof(NextSetText))]
     [NotifyPropertyChangedFor(nameof(NextExerciseText))]
@@ -115,6 +140,27 @@ public sealed partial class WorkoutViewModel : ObservableObject
     [ObservableProperty]
     public partial string? Cue { get; private set; }
 
+    /// <summary>Joints the latest cue was about.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<int> RedJoints { get; private set; } = [];
+
+    /// <summary>Null if nobody is in view.</summary>
+    [ObservableProperty]
+    public partial PoseFrame? Lifter { get; private set; }
+
+    [ObservableProperty]
+    public partial string CameraText { get; private set; } = "";
+
+    /// <summary>One side of the lifter is in view from shoulder to ankle.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AlignmentText))]
+    public partial bool IsLinedUp { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LiveProblem))]
+    [NotifyPropertyChangedFor(nameof(HasLiveProblem))]
+    public partial bool IsCameraBlocked { get; private set; }
+
     [ObservableProperty]
     public partial string RestClock { get; private set; } = "0:00";
 
@@ -143,8 +189,8 @@ public sealed partial class WorkoutViewModel : ObservableObject
     public bool IsOn => this.Step != WorkoutStep.None;
     public bool CanGoBack => !this.IsSetActive;
     public bool HasMoreSets => this.SetNumber < this.Exercise.Sets;
-    public bool HasLiveProblem => this.IsSetRefused || this.Status.Light != BrainLight.Good;
-    public string LiveProblem => this.IsSetRefused ? RefusedText : $"{this.Status.Title.TrimEnd('…')}. Reps aren't being counted.";
+    public bool HasLiveProblem => this.IsSetRefused || this.IsCameraBlocked || this.Status.Light != BrainLight.Good;
+    public string LiveProblem => this.IsSetRefused ? RefusedText : this.IsCameraBlocked ? BlockedText : $"{this.Status.Title.TrimEnd('…')}. Reps aren't being counted.";
     public string PlaceText => $"Exercise {this._index + 1} of {this._plan.Count} · {this.Exercise.Equipment}";
     public string TargetText => $"{this.Exercise.Sets} sets × {this.Exercise.Reps} reps · Rest {Clock(this.Exercise.RestSeconds)}";
     public string SetText => $"Set {this.SetNumber} of {this.Exercise.Sets} · {this.Exercise.WeightText}";
@@ -152,10 +198,14 @@ public sealed partial class WorkoutViewModel : ObservableObject
     public string LighterText => $"−{this.Exercise.WeightStep:0.#}";
     public string HeavierText => $"+{this.Exercise.WeightStep:0.#}";
     public string CuesText => string.Join('\n', this.Exercise.Cues.Select(c => $"• {c}"));
+    public string AlignmentText => this.IsLinedUp ? "Full body in view ✓" : this.Exercise.CameraHint;
     public string SetButtonText => this.IsSetActive ? "End Set" : this._countdown > 0 ? "Start Now" : "Start Set";
     public string RestTitle => this.IsRestOver ? "Rest complete · Ready when you are" : "Rest timer";
     public string NextSetText => $"Start Set {this.SetNumber + 1} of {this.Exercise.Sets}";
     public string NextExerciseText => this.HasMoreSets ? "Finish Exercise" : "Next Exercise";
+
+    /// <summary>Opening a web page turns the camera off, because the privacy banner isn't there. A set in progress keeps it.</summary>
+    private bool NeedsCamera => this.IsSetActive || (this._isShown && this.Step is WorkoutStep.Alignment or WorkoutStep.LiveSet);
 
     /// <param name="durationMin">Null for no time limit.</param>
     public void Start(BrainAddress brain, int? durationMin, WeightUnit unit)
@@ -165,6 +215,7 @@ public sealed partial class WorkoutViewModel : ObservableObject
         this._workoutStarted = this._time.GetTimestamp();
         this.Choose(0);
         this._connection.Connect(brain, durationMin);
+        this._camera.Load();
         this.Go(WorkoutStep.UpNext);
     }
 
@@ -193,6 +244,19 @@ public sealed partial class WorkoutViewModel : ObservableObject
         this.ResetSet();
         this.IsPicking = false;
         this.Go(WorkoutStep.None);
+        this._camera.Unload();
+    }
+
+    /// <summary>The workout's screens came to the front, or something else now covers them.</summary>
+    public void OnShown(bool isShown)
+    {
+        this._isShown = isShown;
+        this.IsCameraBlocked &= !this._cameraAccess.IsAllowed;
+        // Asking again here would bring the question back each time it was refused.
+        if (!this.IsCameraBlocked)
+        {
+            _ = this.SwitchCameraAsync();
+        }
     }
 
     /// <summary>The phone's Back button during a workout.</summary>
@@ -202,7 +266,7 @@ public sealed partial class WorkoutViewModel : ObservableObject
         {
             this.IsPicking = false;
         }
-        else if (this.Step == WorkoutStep.LiveSet)
+        else if (this.Step is WorkoutStep.Alignment or WorkoutStep.LiveSet)
         {
             this.BackToSetup();
         }
@@ -259,6 +323,19 @@ public sealed partial class WorkoutViewModel : ObservableObject
 
     [RelayCommand]
     private void ClosePicker() => this.IsPicking = false;
+
+    [RelayCommand]
+    private void AlignCamera() => this.Go(WorkoutStep.Alignment);
+
+    [RelayCommand]
+    private async Task AllowCameraAsync()
+    {
+        await this.SwitchCameraAsync().ConfigureAwait(true);
+        if (this.IsCameraBlocked)
+        {
+            this._cameraAccess.OpenSettings();
+        }
+    }
 
     [RelayCommand]
     private void BeginSet()
@@ -319,12 +396,14 @@ public sealed partial class WorkoutViewModel : ObservableObject
         this._connection.StartSet(this.Exercise.Id, this.Exercise.WeightKg, this.Exercise.Reps);
         this.Go(WorkoutStep.LiveSet);
         int id = this.ShowBanner("Go");
+        this._speaker.Speak("Go", AudioFocusMode.Duck);
         _ = this.LaterAsync(GoStaysFor, () => this.ClearBanner(id));
     }
 
     private void EndSet()
     {
         this._connection.EndSet();
+        this._speaker.Speak("Set ended", AudioFocusMode.Duck);
         this.LastSetTitle = $"{this.Exercise.Name} · Set {this.SetNumber} complete";
         this.LastSetText = $"{this.Reps} {(this.Reps == 1 ? "rep" : "reps")} · {this.SetClock} · {this.Exercise.WeightText}";
         this.Debrief = this.Cue ?? (this.Reps > 0 ? "Clean reps! Keep the same groove on the next set." : "No reps were counted.");
@@ -342,6 +421,7 @@ public sealed partial class WorkoutViewModel : ObservableObject
         this.Reps = 0;
         this.SetClock = Clock(0);
         this.Cue = null;
+        this.ShowRed([]);
         this.ShowBanner(null);
     }
 
@@ -357,6 +437,7 @@ public sealed partial class WorkoutViewModel : ObservableObject
             this.ShowClocks();
             _ = this.RunClockAsync(this._clock.Token);
         }
+        _ = this.SwitchCameraAsync();
     }
 
     private async Task RunClockAsync(CancellationToken cancel)
@@ -427,7 +508,12 @@ public sealed partial class WorkoutViewModel : ObservableObject
 
     private void ShowCue(CoachCue cue)
     {
-        if (this.Step == WorkoutStep.Rest && !string.IsNullOrWhiteSpace(cue.Text))
+        bool hasText = !string.IsNullOrWhiteSpace(cue.Text);
+        if (hasText && (this.IsSetActive || this.Step == WorkoutStep.Rest))
+        {
+            this._speaker.Speak(cue.Text, cue.AudioFocus);
+        }
+        if (hasText && this.Step == WorkoutStep.Rest)
         {
             this.Debrief = cue.Text;
         }
@@ -436,12 +522,61 @@ public sealed partial class WorkoutViewModel : ObservableObject
             return;
         }
         this.Reps = cue.RepCount;
-        if (!string.IsNullOrWhiteSpace(cue.Text))
+        if (hasText || cue.RuleId == "rep_completed")
+        {
+            this.ShowRed([.. cue.HighlightJointIndices]);
+        }
+        if (hasText)
         {
             this.Cue = cue.Text;
             int id = ++this._cueId;
             _ = this.LaterAsync(CueStaysFor, () => this.Cue = id == this._cueId ? null : this.Cue);
         }
+    }
+
+    private void ShowRed(IReadOnlyList<int> joints)
+    {
+        this.RedJoints = joints;
+        int id = ++this._redId;
+        if (joints.Count > 0)
+        {
+            _ = this.LaterAsync(RedStaysFor, () => this.RedJoints = id == this._redId ? [] : this.RedJoints);
+        }
+    }
+
+    private void ShowCamera()
+    {
+        PoseFrame? lifter = this._camera.Lifter;
+        this.Lifter = lifter;
+        this.IsLinedUp = BodyViews.Of(lifter) == BodyView.Full;
+        this.CameraText = lifter is not null ? $"{CameraAngle.Describe(lifter)} · {this._camera.Fps} fps" : this._camera.IsReady ? "Looking for you…" : "Starting the camera…";
+    }
+
+    private async Task SwitchCameraAsync()
+    {
+        if (this.NeedsCamera)
+        {
+            bool isAllowed;
+            try
+            {
+                // Two steps may need it while Android is still asking.
+                isAllowed = this._cameraAccess.IsAllowed || await (this._askingForCamera ??= this._cameraAccess.RequestAsync()).ConfigureAwait(true);
+            }
+            finally
+            {
+                this._askingForCamera = null;
+            }
+            this.IsCameraBlocked = !isAllowed;
+        }
+        if (this.NeedsCamera && !this.IsCameraBlocked)
+        {
+            this._camera.TurnOn();
+        }
+        else
+        {
+            this._camera.TurnOff();
+        }
+        this.ShowCamera();
     }
 
     private void ShowConnection()
