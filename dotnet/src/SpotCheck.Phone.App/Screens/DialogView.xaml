@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:SpotCheck.Phone.Core.Screens;assembly=SpotCheck.Phone.Core"
+             x:DataType="vm:DialogViewModel"
+             x:Class="SpotCheck.Phone.App.Screens.DialogView">
+
+    <Grid BackgroundColor="#99000000" SafeAreaEdges="None">
+        <!-- Stops taps from reaching the screen behind. -->
+        <Grid.GestureRecognizers>
+            <TapGestureRecognizer />
+        </Grid.GestureRecognizers>
+        <Border Style="{StaticResource Card}" Padding="24,24,16,12" WidthRequest="320" HorizontalOptions="Center" StrokeShape="RoundRectangle 24" VerticalOptions="Center">
+            <VerticalStackLayout Spacing="12">
+                <Label Text="{Binding Title}" Style="{StaticResource Heading}" FontSize="20" Margin="0,0,8,0" SemanticProperties.HeadingLevel="Level1" />
+                <Label Text="{Binding Text}" Style="{StaticResource Muted}" FontSize="15" Margin="0,0,8,0" />
+                <HorizontalStackLayout HorizontalOptions="End" Spacing="8" Margin="0,8,0,0">
+                    <Button Text="{Binding NoText}" Command="{Binding NoCommand}" IsVisible="{Binding NoText, Converter={StaticResource HasText}}" Style="{StaticResource Plain}" Padding="16,0" />
+                    <Button Text="{Binding YesText}" Command="{Binding YesCommand}" Style="{StaticResource Primary}" MinimumHeightRequest="48" Padding="24,0" />
+                </HorizontalStackLayout>
+            </VerticalStackLayout>
+        </Border>
+    </Grid>
+</ContentView>

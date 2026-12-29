@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:app="clr-namespace:SpotCheck.Phone.App.Screens"
+             xmlns:vm="clr-namespace:SpotCheck.Phone.Core.Screens;assembly=SpotCheck.Phone.Core"
+             x:DataType="vm:AppViewModel"
+             x:Class="SpotCheck.Phone.App.Screens.LobbyView">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="16,8" Spacing="16" MaximumWidthRequest="640">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="4">
+                <Button Text="☰" Command="{Binding OpenMenuCommand}" Style="{StaticResource MenuItem}" Padding="0" WidthRequest="48" FontSize="22" SemanticProperties.Description="Menu" />
+                <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
+                    <Label Text="SpotCheck" Style="{StaticResource Brand}" />
+                    <Label Text="{Binding Lobby.GymName}" Style="{StaticResource Muted}" FontSize="13" LineBreakMode="TailTruncation" />
+                </VerticalStackLayout>
+                <Button Grid.Column="2" Text="{Binding Lobby.StatusText}" Command="{Binding Lobby.CheckNowCommand}" Style="{StaticResource Secondary}" FontSize="12" Padding="12,0" MinimumHeightRequest="40" VerticalOptions="Center">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding Lobby.IsBrainMissing}" Value="True">
+                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource DangerLight}, Dark={StaticResource DangerDark}}" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+            </Grid>
+
+            <Border Style="{StaticResource Card}" IsVisible="{Binding Lobby.Problem, Converter={StaticResource HasText}}">
+                <VerticalStackLayout Spacing="8">
+                    <Label Text="{Binding Lobby.Problem}" Style="{StaticResource Problem}" />
+                    <Button Text="Enter an invite code" Command="{Binding Lobby.JoinCommand}" IsVisible="{Binding Lobby.NeedsInvite}" Style="{StaticResource Primary}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <VerticalStackLayout Spacing="2">
+                <Label Text="Target duration" Style="{StaticResource Muted}" FontSize="13" />
+                <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+                    <HorizontalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Lobby.Durations}" BindableLayout.ItemTemplate="{StaticResource Chip}" />
+                </ScrollView>
+            </VerticalStackLayout>
+
+            <Border Style="{StaticResource Card}">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="Today's plan" Style="{StaticResource Muted}" FontSize="13" />
+                    <Label Text="Full Body Strength" Style="{StaticResource Heading}" />
+                    <Label Text="Barbell Back Squat · Romanian Deadlift · Pull-Up · Forearm Plank" Style="{StaticResource Muted}" />
+                    <Button Text="Start Workout" IsEnabled="False" Style="{StaticResource Primary}" />
+                    <Label Text="Workouts aren't in this app yet. Use the Kotlin one for now." Style="{StaticResource Muted}" FontSize="13" HorizontalTextAlignment="Center" />
+                </VerticalStackLayout>
+            </Border>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentView>

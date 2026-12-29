@@ -1,35 +1,37 @@
 using SpotCheck.Phone.Core.Companion;
+using SpotCheck.Phone.Core.Screens;
 
 namespace SpotCheck.Phone.App.Companion;
 
-public partial class CompanionPage : ContentPage
+public partial class CompanionView : ContentView
 {
-    private const float DimBrightness = 0.08f;
+    private const float DimBrightness = 0.08f, SystemBrightness = -1f;
     private readonly CompanionViewModel _viewModel;
     private readonly IDispatcherTimer _batteryTimer;
 
-    public CompanionPage(CompanionViewModel viewModel)
+    public CompanionView(CompanionViewModel viewModel, AppViewModel app)
     {
         this.InitializeComponent();
         this.BindingContext = this._viewModel = viewModel;
+        this.MenuButton.Command = app.OpenMenuCommand;
         this._batteryTimer = this.Dispatcher.CreateTimer();
         this._batteryTimer.Interval = TimeSpan.FromSeconds(10);
         this._batteryTimer.Tick += (_, _) => this._viewModel.ReadBattery();
+        this.Loaded += this.OnLoaded;
+        this.Unloaded += this.OnUnloaded;
     }
 
-    protected override async void OnAppearing()
+    private async void OnLoaded(object? sender, EventArgs e)
     {
-        base.OnAppearing();
-        DeviceDisplay.Current.KeepScreenOn = true;
         SetBrightness(DimBrightness);
         this._batteryTimer.Start();
         await this.AskForPermissionsAsync();
     }
 
-    protected override void OnDisappearing()
+    private void OnUnloaded(object? sender, EventArgs e)
     {
         this._batteryTimer.Stop();
-        base.OnDisappearing();
+        SetBrightness(SystemBrightness);
     }
 
     private async void OnAllowClicked(object? sender, EventArgs e)

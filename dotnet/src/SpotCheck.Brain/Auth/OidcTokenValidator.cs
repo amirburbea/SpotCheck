@@ -28,6 +28,9 @@ public sealed class AuthenticationOptions
 public sealed class OidcProviderOptions
 {
     public string Scheme { get; set; } = string.Empty;
+
+    /// <summary>What people see on the sign-in button, for example "Google". Without one they see the scheme.</summary>
+    public string? DisplayName { get; set; }
     public string Authority { get; set; } = string.Empty;
     public string Issuer { get; set; } = string.Empty;
     public string Audience { get; set; } = string.Empty;
@@ -46,6 +49,7 @@ public sealed class OidcPermissionOptions
 
 public sealed record PublicOidcProviderConfig(
     string Scheme,
+    string DisplayName,
     string Authority,
     string Issuer,
     string ClientId,
@@ -108,7 +112,7 @@ public sealed class OidcTokenValidator : IOidcTokenValidator
         }
         IConfigurationManager<OpenIdConnectConfiguration> mgr =
             this._configManagers.GetOrAdd(provider.Issuer, _ => this._configManagerFactory(provider));
-        OpenIdConnectConfiguration oidcConfig = await mgr.GetConfigurationAsync(ct);
+        OpenIdConnectConfiguration oidcConfig = await mgr.GetConfigurationAsync(ct).ConfigureAwait(false);
         TokenValidationParameters validationParams = new()
         {
             ValidateIssuer = true,
@@ -120,7 +124,7 @@ public sealed class OidcTokenValidator : IOidcTokenValidator
             ValidateLifetime = true,
             ClockSkew = TimeSpan.FromMinutes(2),
         };
-        TokenValidationResult result = await this._handler.ValidateTokenAsync(token, validationParams);
+        TokenValidationResult result = await this._handler.ValidateTokenAsync(token, validationParams).ConfigureAwait(false);
         if (!result.IsValid || result.ClaimsIdentity is null)
         {
             return null;

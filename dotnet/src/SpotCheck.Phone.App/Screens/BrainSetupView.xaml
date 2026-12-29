@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:app="clr-namespace:SpotCheck.Phone.App.Screens"
+             xmlns:vm="clr-namespace:SpotCheck.Phone.Core.Screens;assembly=SpotCheck.Phone.Core"
+             x:DataType="vm:AppViewModel"
+             x:Class="SpotCheck.Phone.App.Screens.BrainSetupView">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="28" Spacing="14" VerticalOptions="Center" MaximumWidthRequest="560">
+            <Label Text="Connect to Brain" Style="{StaticResource Brand}" FontSize="30" HorizontalOptions="Center" />
+            <Label Text="Enter your SpotCheck Brain server address to discover sign-in settings and load your gyms." Style="{StaticResource Muted}" HorizontalTextAlignment="Center" />
+            <Border Style="{StaticResource Card}" Padding="14,2">
+                <Entry Text="{Binding BrainSetup.Address}"
+                       Placeholder="192.168.1.20:5000"
+                       Keyboard="Url"
+                       IsSpellCheckEnabled="False"
+                       IsTextPredictionEnabled="False"
+                       ReturnType="Go"
+                       ReturnCommand="{Binding BrainSetup.ConnectCommand}"
+                       ClearButtonVisibility="WhileEditing"
+                       FontFamily="{StaticResource BodyFont}"
+                       TextColor="{AppThemeBinding Light={StaticResource TextLight}, Dark={StaticResource TextDark}}"
+                       PlaceholderColor="{AppThemeBinding Light={StaticResource MutedLight}, Dark={StaticResource MutedDark}}"
+                       SemanticProperties.Description="Brain address" />
+            </Border>
+            <Label Text="{Binding BrainSetup.Problem}" IsVisible="{Binding BrainSetup.Problem, Converter={StaticResource HasText}}" Style="{StaticResource Problem}" HorizontalTextAlignment="Center" />
+            <Button Text="Connect &amp; Continue" Command="{Binding BrainSetup.ConnectCommand}" Style="{StaticResource Primary}" />
+            <ActivityIndicator IsRunning="{Binding BrainSetup.ConnectCommand.IsRunning}" IsVisible="{Binding BrainSetup.ConnectCommand.IsRunning}" />
+            <Button Text="Cancel" Command="{Binding BrainSetup.CancelCommand}" IsVisible="{Binding BrainSetup.CanCancel}" Style="{StaticResource Plain}" />
+            <Button Text="Use as Companion Camera instead (no server needed)" TextColor="{AppThemeBinding Light={StaticResource MutedLight}, Dark={StaticResource MutedDark}}" Command="{Binding UseAsCompanionCommand}" Style="{StaticResource Plain}" />
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentView>

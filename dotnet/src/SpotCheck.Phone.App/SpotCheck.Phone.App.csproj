@@ -16,12 +16,19 @@
     <AndroidStoreUncompressedFileExtensions>.task</AndroidStoreUncompressedFileExtensions>
     <!-- Not in git. Shared with the Kotlin app while both exist. -->
     <PoseModels>$(MSBuildThisFileDirectory)..\..\..\kotlin\app\src\main\assets\</PoseModels>
+    <!-- Where the browser returns after signing in, from the Kotlin app's untracked settings. -->
+    <PhoneSettings>$(MSBuildThisFileDirectory)..\..\..\kotlin\local.properties</PhoneSettings>
+    <SignInScheme Condition="Exists('$(PhoneSettings)')">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(PhoneSettings)')), '(?m)(?&lt;=^oidc\.redirectScheme=)\S+').Value)</SignInScheme>
+    <SignInScheme Condition="'$(SignInScheme)' == ''">app.spotcheck</SignInScheme>
+    <AndroidManifestPlaceholders>signInScheme=$(SignInScheme)</AndroidManifestPlaceholders>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="MediaPipeTasksVision.Android" Version="1.4.0" />
     <PackageReference Include="Microsoft.Maui.Controls" Version="11.0.20" />
+    <PackageReference Include="Xamarin.AndroidX.Biometric" Version="1.1.0.33" />
     <PackageReference Include="Xamarin.AndroidX.Camera.Camera2" Version="1.7.0.1" />
     <PackageReference Include="Xamarin.AndroidX.Camera.Lifecycle" Version="1.7.0" />
+    <PackageReference Include="Xamarin.AndroidX.WebKit" Version="1.18.0" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\SpotCheck.Phone.Core\SpotCheck.Phone.Core.csproj" />

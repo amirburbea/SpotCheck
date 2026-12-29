@@ -110,6 +110,15 @@ Not explained for certain: one set's first companion frame came 3.5 seconds late
 
 **Done when:** you can sign in and see your gyms, and a second sign-in with another account shows nothing from the first.
 
+**Status:** built. Setup, wrong addresses, the Back button, companion pairing, and the light and dark themes were checked on the Pixel 5, and so were signing in, the lobby, the menu, Gym Builder and signing out. The home-network prompt on Android 17 still needs checking. A second account is covered only by automated tests so far: the sign-in provider has one user, so trying it on a phone waits until there is another.
+
+Differs from the Kotlin app on purpose:
+- The saved sign-in is deleted only when the provider says it has ended, never because the phone is offline.
+- "Ask who is signing in" survives closing the app after signing out, and signing out also clears what the web pages stored.
+- Gyms that couldn't be loaded aren't shown as "no gyms yet". They load by themselves once the Brain answers.
+
+The Windows target wasn't tried. It would need stand-ins for the camera, Bluetooth, fingerprint and sign-in, and building to a phone takes 1–2 minutes.
+
 ### 4. One-phone workout
 - Up Next, alignment, countdown, live set, rest, instructions, exercise picker, remote button, spoken cues.
 - Sticking with the lifter when someone else is in view.
@@ -120,6 +129,7 @@ Not explained for certain: one set's first companion frame came 3.5 seconds late
 ### 5. Main phone with companions
 - Finding, pairing and unpairing companions, keeping their slots, clock sync, noticing a silent one and reconnecting to it.
 - Alignment with both skeletons.
+- A companion stays with its main phone. Today, in both apps, a second phone that connects takes over, and the first one's commands are still obeyed. The fix must not slow down reconnecting: the main phone can come back with a new Bluetooth address before the companion notices the old link is gone.
 
 **Done when:** the C# main phone completes a two-phone workout with a C# companion and with a Kotlin one, and a Bluetooth drop during a set recovers.
 

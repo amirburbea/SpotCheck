@@ -13,6 +13,10 @@ interface LocalOidcConfig {
   tokenEndpoint?: string;
 }
 
+interface BrainAuthConfig {
+  providers?: { authority: string; displayName?: string }[];
+}
+
 const PROMPT_LOGIN_KEY = 'spotcheck_web_prompt_login';
 
 /**
@@ -30,6 +34,8 @@ export class WebOidcAuthService {
 
   readonly isEmbeddedInNative: boolean = this.bridge !== null;
   readonly isOidcConfigured: WritableSignal<boolean> = signal<boolean>(false);
+  /** What the Brain calls the sign-in provider, for example "Google". */
+  readonly providerName: WritableSignal<string | null> = signal<string | null>(null);
   readonly isSignedIn: WritableSignal<boolean> = signal<boolean>(false);
   readonly oidcIdentity: WritableSignal<string | null> = signal<string | null>(null);
   readonly oidcDisplayName: WritableSignal<string | null> = signal<string | null>(null);
@@ -89,6 +95,18 @@ export class WebOidcAuthService {
     this.tokenService.setBearerToken(null);
   }
 
+  private async loadProviderName(authority: string): Promise<void> {
+    const plain = (url: string): string => url.replace(/\/+$/, '');
+    try {
+      const resp = await fetch('/api/auth/config', { cache: 'no-store' });
+      const cfg = (await resp.json()) as BrainAuthConfig;
+      const provider = cfg.providers?.find((p) => plain(p.authority) === plain(authority));
+      this.providerName.set(provider?.displayName ?? null);
+    } catch {
+      // The pages say "Sign in" without a name.
+    }
+  }
+
   private async loadConfigAndRestore(): Promise<void> {
     if (typeof window === 'undefined') return;
 
@@ -123,6 +141,8 @@ export class WebOidcAuthService {
         this.isOidcConfigured.set(false);
         return;
       }
+
+      void this.loadProviderName(cfg.authority);
 
       const resolveUrl = (u: string): string =>
         u.startsWith('http://') || u.startsWith('https://')

@@ -18,7 +18,7 @@ import { WebOidcAuthService } from '../../core/web-oidc-auth.service';
           <p class="error-text">{{ err }}</p>
           <a mat-flat-button routerLink="/gyms">Back to SpotCheck</a>
         } @else {
-          <p class="status-text">Exchanging authorization code with Oracle (OCI)…</p>
+          <p class="status-text">Exchanging authorization code with {{ providerName() ?? 'the sign-in provider' }}…</p>
         }
       </mat-card>
     </div>
@@ -58,6 +58,7 @@ export class AuthCallbackComponent implements OnInit {
   private readonly accountApi = inject(AccountApiService);
   private readonly router = inject(Router);
 
+  private readonly providerName = this.oidc.providerName;
   private readonly error = signal<string | null>(null);
 
   async ngOnInit(): Promise<void> {

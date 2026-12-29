@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:app="clr-namespace:SpotCheck.Phone.App.Screens"
+             xmlns:vm="clr-namespace:SpotCheck.Phone.Core.Screens;assembly=SpotCheck.Phone.Core"
+             x:DataType="vm:AppViewModel"
+             x:Class="SpotCheck.Phone.App.Screens.MenuView">
+
+    <Grid x:Name="Everything" SafeAreaEdges="None">
+        <BoxView x:Name="Shade" Color="Transparent" SemanticProperties.Description="Close menu">
+            <BoxView.GestureRecognizers>
+                <TapGestureRecognizer Command="{Binding CloseMenuCommand}" />
+                <SwipeGestureRecognizer Direction="Left" Command="{Binding CloseMenuCommand}" />
+            </BoxView.GestureRecognizers>
+        </BoxView>
+        <Grid x:Name="Panel" WidthRequest="320" HorizontalOptions="Start" SafeAreaEdges="Container" BackgroundColor="{AppThemeBinding Light={StaticResource CardLight}, Dark={StaticResource CardDark}}">
+            <ScrollView>
+                <VerticalStackLayout Padding="0,16">
+                    <VerticalStackLayout.GestureRecognizers>
+                        <SwipeGestureRecognizer Direction="Left" Command="{Binding CloseMenuCommand}" />
+                    </VerticalStackLayout.GestureRecognizers>
+                    <VerticalStackLayout Padding="20,4,20,8">
+                        <Label Text="SpotCheck" Style="{StaticResource Brand}" />
+                        <Label Text="{Binding ModeText}" Style="{StaticResource Muted}" />
+                        <Label Text="{Binding UserName}" IsVisible="{Binding IsSpotter}" Style="{StaticResource Muted}" />
+                    </VerticalStackLayout>
+                    <BoxView Style="{StaticResource Divider}" />
+
+                    <VerticalStackLayout IsVisible="{Binding IsSpotter}">
+                        <VerticalStackLayout Padding="20,4" Spacing="4">
+                            <HorizontalStackLayout Spacing="10">
+                                <app:BrainDot VerticalOptions="Center" />
+                                <Label Text="{Binding Lobby.Status.Title}" Style="{StaticResource Body}" FontAttributes="Bold" />
+                            </HorizontalStackLayout>
+                            <Label Text="{Binding Lobby.Status.Detail}" Style="{StaticResource Muted}" FontSize="13" />
+                            <Label Text="{Binding BrainText}" Style="{StaticResource Muted}" FontSize="13" />
+                        </VerticalStackLayout>
+                        <app:MenuItemButton Text="Try now" Command="{Binding Lobby.CheckNowCommand}" IsVisible="{Binding Lobby.IsBrainMissing}" Style="{StaticResource MenuItem}" TextColor="{AppThemeBinding Light={StaticResource AccentLight}, Dark={StaticResource AccentDark}}" />
+                        <BoxView Style="{StaticResource Divider}" />
+                        <app:MenuItemButton Text="← Back to lobby" Command="{Binding ClosePageCommand}" IsVisible="{Binding HasPage}" Style="{StaticResource MenuItem}" TextColor="{AppThemeBinding Light={StaticResource AccentLight}, Dark={StaticResource AccentDark}}" />
+                        <BoxView Style="{StaticResource Divider}" IsVisible="{Binding HasPage}" />
+
+                        <Label Text="Gym" Style="{StaticResource Muted}" FontSize="13" Padding="20,4" />
+                        <app:MenuItemButton Text="No gyms yet — open Gym Builder" Command="{Binding OpenGymBuilderCommand}" IsVisible="{Binding Lobby.HasNoGyms}" Style="{StaticResource MenuItem}" />
+                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding Lobby.Gyms}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:Choice">
+                                    <app:MenuItemButton Text="{Binding Text}" Command="{Binding Choose}" Style="{StaticResource MenuItem}">
+                                        <Button.Triggers>
+                                            <DataTrigger TargetType="Button" Binding="{Binding IsSelected}" Value="True">
+                                                <Setter Property="Text" Value="{Binding Text, StringFormat='{0} ✓'}" />
+                                                <Setter Property="FontAttributes" Value="Bold" />
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource AccentLight}, Dark={StaticResource AccentDark}}" />
+                                            </DataTrigger>
+                                        </Button.Triggers>
+                                    </app:MenuItemButton>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                        <BoxView Style="{StaticResource Divider}" />
+
+                        <Label Text="Manage" Style="{StaticResource Muted}" FontSize="13" Padding="20,4" />
+                        <app:MenuItemButton Text="Gym Builder" Command="{Binding OpenGymBuilderCommand}" Style="{StaticResource MenuItem}" />
+                        <app:MenuItemButton Text="Profile &amp; Goals" Command="{Binding OpenProfileCommand}" Style="{StaticResource MenuItem}" />
+                        <app:MenuItemButton Text="Hub Admin" Command="{Binding OpenHubAdminCommand}" IsVisible="{Binding CanManageHub}" Style="{StaticResource MenuItem}" />
+                        <BoxView Style="{StaticResource Divider}" />
+
+                        <Label Text="Theme" Style="{StaticResource Muted}" FontSize="13" Padding="20,4" />
+                        <HorizontalStackLayout Spacing="8" Padding="20,4" BindableLayout.ItemsSource="{Binding Themes}">
+                            <BindableLayout.ItemTemplate>
+                                <!-- A chip with a sun, a half-filled circle or a moon drawn over its left end. -->
+                                <DataTemplate x:DataType="vm:Choice">
+                                    <Grid Padding="0,6">
+                                        <Grid.GestureRecognizers>
+                                            <TapGestureRecognizer Command="{Binding Choose}" />
+                                        </Grid.GestureRecognizers>
+                                        <Button Text="{Binding Text}" Command="{Binding Choose}" Style="{StaticResource Plain}"
+                                                FontSize="13" Padding="32,0,12,0" HeightRequest="32" MinimumHeightRequest="32" MinimumWidthRequest="0"
+                                                TextColor="{AppThemeBinding Light={StaticResource TextLight}, Dark={StaticResource TextDark}}"
+                                                BackgroundColor="{AppThemeBinding Light={StaticResource RaisedLight}, Dark={StaticResource RaisedDark}}">
+                                            <Button.Triggers>
+                                                <DataTrigger TargetType="Button" Binding="{Binding IsSelected}" Value="True">
+                                                    <Setter Property="FontAttributes" Value="Bold" />
+                                                    <Setter Property="TextColor" Value="White" />
+                                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryLight}, Dark={StaticResource PrimaryDark}}" />
+                                                </DataTrigger>
+                                            </Button.Triggers>
+                                        </Button>
+                                        <Path WidthRequest="16" HeightRequest="16" Margin="11,0,0,0" HorizontalOptions="Start" VerticalOptions="Center" Aspect="Uniform" InputTransparent="True"
+                                              StrokeThickness="0" StrokeLineCap="Round"
+                                              Fill="{AppThemeBinding Light={StaticResource TextLight}, Dark={StaticResource TextDark}}"
+                                              Stroke="{AppThemeBinding Light={StaticResource TextLight}, Dark={StaticResource TextDark}}">
+                                            <Path.Triggers>
+                                                <DataTrigger TargetType="Path" Binding="{Binding Text}" Value="Light">
+                                                    <Setter Property="Data" Value="M12 7.5A4.5 4.5 0 1 0 12 16.5A4.5 4.5 0 1 0 12 7.5Z M12 2V4 M12 20V22 M2 12H4 M20 12H22 M4.9 4.9L6.3 6.3 M17.7 17.7L19.1 19.1 M4.9 19.1L6.3 17.7 M17.7 6.3L19.1 4.9" />
+                                                    <Setter Property="StrokeThickness" Value="1.5" />
+                                                </DataTrigger>
+                                                <DataTrigger TargetType="Path" Binding="{Binding Text}" Value="System">
+                                                    <Setter Property="Data" Value="M12 2A10 10 0 1 0 12 22A10 10 0 1 0 12 2Z M12 20A8 8 0 0 1 12 4Z" />
+                                                </DataTrigger>
+                                                <DataTrigger TargetType="Path" Binding="{Binding Text}" Value="Dark">
+                                                    <Setter Property="Data" Value="M21 12.8A9 9 0 1 1 11.2 3A7 7 0 0 0 21 12.8Z" />
+                                                </DataTrigger>
+                                                <DataTrigger TargetType="Path" Binding="{Binding IsSelected}" Value="True">
+                                                    <Setter Property="Fill" Value="White" />
+                                                    <Setter Property="Stroke" Value="White" />
+                                                </DataTrigger>
+                                            </Path.Triggers>
+                                        </Path>
+                                    </Grid>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </HorizontalStackLayout>
+                        <BoxView Style="{StaticResource Divider}" />
+                    </VerticalStackLayout>
+
+                    <app:MenuItemButton Text="{Binding OtherModeText}" Command="{Binding SwitchModeCommand}" Style="{StaticResource MenuItem}" />
+                    <app:MenuItemButton Text="Choose Mode Screen" Command="{Binding ChooseModeCommand}" Style="{StaticResource MenuItem}" />
+
+                    <VerticalStackLayout IsVisible="{Binding IsSpotter}">
+                        <app:MenuItemButton Text="Brain Server URL" Command="{Binding ChangeBrainCommand}" Style="{StaticResource MenuItem}" />
+                        <app:MenuItemButton Text="Sign out" Command="{Binding SignOutCommand}" Style="{StaticResource MenuItem}" TextColor="{AppThemeBinding Light={StaticResource DangerLight}, Dark={StaticResource DangerDark}}" />
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </ScrollView>
+        </Grid>
+    </Grid>
+</ContentView>

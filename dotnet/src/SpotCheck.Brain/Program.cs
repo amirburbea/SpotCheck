@@ -81,6 +81,7 @@ app.MapGet("/api/auth/config", (AuthenticationOptions options) =>
         .Where(p => !string.IsNullOrWhiteSpace(p.Authority))
         .Select(p => new PublicOidcProviderConfig(
             p.Scheme,
+            string.IsNullOrWhiteSpace(p.DisplayName) ? p.Scheme : p.DisplayName,
             p.Authority,
             p.Issuer,
             p.ClientId ?? string.Empty,

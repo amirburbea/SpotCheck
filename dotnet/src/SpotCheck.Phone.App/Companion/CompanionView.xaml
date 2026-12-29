@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <!-- True black and dim, because this screen stays on for a whole workout. -->
-<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:app="clr-namespace:SpotCheck.Phone.App.Companion"
              xmlns:vm="clr-namespace:SpotCheck.Phone.Core.Companion;assembly=SpotCheck.Phone.Core"
-             x:Class="SpotCheck.Phone.App.Companion.CompanionPage"
+             x:Class="SpotCheck.Phone.App.Companion.CompanionView"
              x:DataType="vm:CompanionViewModel"
              BackgroundColor="Black">
 
-    <ContentPage.Resources>
+    <ContentView.Resources>
         <Style x:Key="Line" TargetType="Label">
             <Setter Property="FontSize" Value="14" />
             <Setter Property="TextColor" Value="#9E9E9E" />
@@ -18,11 +18,12 @@
             <Setter Property="FontSize" Value="13" />
             <Setter Property="TextColor" Value="#757575" />
         </Style>
-    </ContentPage.Resources>
+    </ContentView.Resources>
 
-    <Grid RowDefinitions="Auto,*" Padding="24,56,24,24">
+    <Grid RowDefinitions="Auto,*" Padding="24,0,24,24">
 
-        <app:PrivacyBanner />
+        <app:PrivacyBanner Margin="0,48,0,0" />
+        <Button x:Name="MenuButton" Text="☰" FontSize="22" TextColor="#9E9E9E" BackgroundColor="Transparent" Padding="0" WidthRequest="48" HeightRequest="48" HorizontalOptions="Start" VerticalOptions="Start" Margin="-16,0,0,0" SemanticProperties.Description="Menu" />
 
         <VerticalStackLayout Grid.Row="1" Spacing="8" VerticalOptions="Center">
             <Label Text="SpotCheck Companion" Style="{StaticResource Line}" FontSize="18" FontAttributes="Bold" TextColor="#60A5FA" />
@@ -45,4 +46,4 @@
             </VerticalStackLayout>
         </VerticalStackLayout>
     </Grid>
-</ContentPage>
+</ContentView>

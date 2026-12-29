@@ -92,7 +92,7 @@ Full wire specification lives in [`PROTOCOL.md`](PROTOCOL.md).
 
 ## 6. Authentication & Multi-User Isolation
 
-* **Production Auth:** Provider-neutral OIDC/JWT validation configured via `authentication.providers` JSON (compatible with OCI IAM Free Tier, Keycloak, Google, Okta). A hash of the validated token's issuer and `sub` gives a stable `account.account_id`.
+* **Production Auth:** Provider-neutral OIDC/JWT validation configured via `authentication.providers` JSON (compatible with OCI IAM Free Tier, Keycloak, Google, Okta). Each provider can have a `DisplayName`, which `GET /api/auth/config` passes on so the web page and the C# phone app can say "Sign in with …"; without one they show its `Scheme`. A hash of the validated token's issuer and `sub` gives a stable `account.account_id`.
   * **Biometric-protected rotating refresh token (Android):** After initial OIDC PKCE sign-in (`net.openid:appauth` Custom Tabs), offer to store the `refresh_token` in `BiometricTokenVault` using **RSA-2048 OAEP + AES-256-GCM envelope encryption** backed by Android Keystore (`setUserAuthenticationRequired(true)`, 15 s TEE auth window, `BIOMETRIC_STRONG | DEVICE_CREDENTIAL`). First Save prompts `BiometricPrompt` for explicit user confirmation; cold-start Unlock enforces hardware TEE decryption; and every single-use rotated refresh token returned by OCI IAM (on cold-start unlock and 50-minute mid-workout background refreshes) is silently re-sealed with the Keystore RSA public key so tokens are never consumed stale. Explicit **Sign out** clears the vault and passes `prompt=login` on the next sign-in so users can switch accounts cleanly.
   * Proactive token refresh before 60-minute `exp`; fingerprint-driven reconnects deferred until between sets (`IDLE`).
   * Companion phones never need OIDC—they pair directly with the primary phone over BTLE.
@@ -270,6 +270,10 @@ Gym WiFi and cellular connections frequently drop for 2–15 seconds (concrete w
      * **Exercises:** only `back_squat` has a definition. The `duration` and `cardio` tracking modes and freeform logging of undefined exercises are not implemented.
      * **Phone:** automatic gym selection by WiFi/GPS (the Brain's `/api/gyms/match` is ready), saving `Out of Order` / `In Use` from the workout screen, live workout plans, alignment arrows and headphone cues, tilt check, rep chimes, and recorded voice.
      * **Network:** frame replay (reps done while disconnected are not counted), stale-cue suppression, and an outbox that survives ending the workout or closing the app.
+     * **HTTPS (known issue):** the Brain serves plain HTTP, although this document describes `wss://` over Tailscale. Browsers and the phone apps' web pages turn some features off on an HTTP page unless its address is `localhost`: *Pin GPS here*, *New gym* and *Add equipment* (`crypto.randomUUID`), copying an invite code, and web sign-in (`crypto.subtle`). Sign-in tokens also cross the network unencrypted.
+       * Likely fix: `tailscale serve` in front of the Brain, or a reverse proxy with a certificate for an owned domain.
+       * The new address must then be added to the provider's allowed redirect addresses and entered on each phone.
+       * *Pin GPS here* also needs the phone apps to pass location permission on to the web page, which neither does yet.
      * **Coaching:** using goals, injuries and coaching style in rules or prompts, calculated rest targets, ending a set after inactivity, LLM function calling, Opus/Piper speech, and speech-to-text.
 2. **Next — End-to-End Live Workout & Voice Coaching:** Live dual-camera (tripods + BT remote) → Brain → Postgres 18 workout run; tripod tilt-level check in Alignment Mode; Push-to-Talk voice recording/STT + Opus 24–32 kb/s `AudioCueChunk` playback.
 3. **Next — Web Dashboards & Program Planner (`typescript/spotcheck-web/`):** Postgres 18 temporal progress charts (e1RM, volume, depth/ROM, symmetry) and training block editor.

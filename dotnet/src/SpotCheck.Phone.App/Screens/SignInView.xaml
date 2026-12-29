@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:app="clr-namespace:SpotCheck.Phone.App.Screens"
+             xmlns:vm="clr-namespace:SpotCheck.Phone.Core.Screens;assembly=SpotCheck.Phone.Core"
+             x:DataType="vm:AppViewModel"
+             x:Class="SpotCheck.Phone.App.Screens.SignInView">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="28" Spacing="16" VerticalOptions="Center" MaximumWidthRequest="560">
+            <Label Text="SpotCheck" Style="{StaticResource Brand}" FontSize="34" HorizontalOptions="Center" />
+            <Label Text="{Binding SignIn.Intro}" Style="{StaticResource Muted}" HorizontalTextAlignment="Center" />
+            <Label Text="{Binding SignIn.Problem}" IsVisible="{Binding SignIn.Problem, Converter={StaticResource HasText}}" Style="{StaticResource Problem}" HorizontalTextAlignment="Center" />
+            <VerticalStackLayout IsVisible="{Binding SignIn.BusyText, Converter={StaticResource HasText}}" Spacing="12">
+                <ActivityIndicator IsRunning="True" />
+                <Label Text="{Binding SignIn.BusyText}" Style="{StaticResource Muted}" HorizontalTextAlignment="Center" />
+            </VerticalStackLayout>
+            <Button Text="Unlock with Fingerprint / Screen Lock" Command="{Binding SignIn.UnlockCommand}" IsVisible="{Binding SignIn.CanUnlock}" Style="{StaticResource Primary}" />
+            <Button Text="{Binding SignIn.SignInText}" Command="{Binding SignIn.SignInCommand}" IsVisible="{Binding SignIn.IsIdle}" Style="{StaticResource Primary}">
+                <Button.Triggers>
+                    <DataTrigger TargetType="Button" Binding="{Binding SignIn.CanUnlock}" Value="True">
+                        <Setter Property="Style" Value="{StaticResource Secondary}" />
+                    </DataTrigger>
+                </Button.Triggers>
+            </Button>
+            <Button Text="Change Brain Server URL" Command="{Binding ChangeBrainCommand}" IsEnabled="{Binding SignIn.IsIdle}" Style="{StaticResource Plain}" />
+            <Button Text="Switch to Companion Mode (no sign-in needed)" TextColor="{AppThemeBinding Light={StaticResource MutedLight}, Dark={StaticResource MutedDark}}" Command="{Binding UseAsCompanionCommand}" Style="{StaticResource Plain}" />
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentView>

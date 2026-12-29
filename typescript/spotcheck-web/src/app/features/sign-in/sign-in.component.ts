@@ -25,7 +25,7 @@ import { WebOidcAuthService } from '../../core/web-oidc-auth.service';
         @if (isConfigured()) {
           <button mat-flat-button type="button" class="signin-btn" (click)="signIn()">
             <mat-icon fontSet="material-symbols-outlined">login</mat-icon>
-            Sign in with Oracle (OCI)
+            {{ providerName() ? 'Sign in with ' + providerName() : 'Sign in' }}
           </button>
         } @else {
           <p class="signin-error">
@@ -84,6 +84,7 @@ export class SignInComponent implements OnInit {
   private readonly router = inject(Router);
 
   private readonly isConfigured = this.oidc.isOidcConfigured;
+  private readonly providerName = this.oidc.providerName;
   private readonly authError = this.oidc.authError;
 
   async ngOnInit(): Promise<void> {
