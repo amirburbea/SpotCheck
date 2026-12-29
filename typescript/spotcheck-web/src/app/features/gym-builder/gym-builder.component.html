@@ -113,7 +113,7 @@
       <mat-card appearance="outlined" class="detail-card">
         <h2 class="section-heading">Add equipment</h2>
         <form class="add-equipment-form" (submit)="addEquipment($event)">
-          <mat-form-field appearance="outline" class="field-type">
+          <mat-form-field class="field-type">
             <mat-label>Equipment type</mat-label>
             <mat-select
               #addEqTypeSelect="matSelect"
@@ -131,7 +131,7 @@
             </mat-select>
           </mat-form-field>
 
-          <mat-form-field appearance="outline" class="field-label">
+          <mat-form-field class="field-label">
             <mat-label>Label (optional)</mat-label>
             <input
               matInput
@@ -140,12 +140,12 @@
             />
           </mat-form-field>
 
-          <mat-form-field appearance="outline" class="field-qty">
+          <mat-form-field class="field-qty">
             <mat-label>Qty</mat-label>
             <input matInput type="number" [formField]="addEqForm.quantity" />
           </mat-form-field>
 
-          <mat-form-field appearance="outline" class="field-unit">
+          <mat-form-field class="field-unit">
             <mat-label>Unit</mat-label>
             <mat-select
               #addUnitSelect="matSelect"
@@ -158,7 +158,7 @@
             </mat-select>
           </mat-form-field>
 
-          <mat-form-field appearance="outline" class="field-notes">
+          <mat-form-field class="field-notes">
             <mat-label>Notes</mat-label>
             <input
               matInput
@@ -167,7 +167,7 @@
             />
           </mat-form-field>
 
-          <button mat-flat-button type="submit" class="add-btn">
+          <button mat-flat-button type="submit">
             <mat-icon fontSet="material-symbols-outlined">add</mat-icon>
             Add
           </button>
@@ -195,7 +195,7 @@
           @for (item of filteredEquipment(); track item.equipmentId) {
             @if (editingEquipmentId() === item.equipmentId) {
               <form class="equipment-edit-row" (submit)="saveEditEquipment($event, item)">
-                <mat-form-field appearance="outline" class="field-type">
+                <mat-form-field class="field-type">
                   <mat-label>Type</mat-label>
                   <mat-select
                     #editEqTypeSelect="matSelect"
@@ -212,17 +212,17 @@
                   </mat-select>
                 </mat-form-field>
 
-                <mat-form-field appearance="outline" class="field-label">
+                <mat-form-field class="field-label">
                   <mat-label>Label</mat-label>
                   <input matInput [formField]="editEqForm.label" />
                 </mat-form-field>
 
-                <mat-form-field appearance="outline" class="field-qty">
+                <mat-form-field class="field-qty">
                   <mat-label>Qty</mat-label>
                   <input matInput type="number" [formField]="editEqForm.quantity" />
                 </mat-form-field>
 
-                <mat-form-field appearance="outline" class="field-notes">
+                <mat-form-field class="field-notes">
                   <mat-label>Notes</mat-label>
                   <input matInput [formField]="editEqForm.notes" />
                 </mat-form-field>

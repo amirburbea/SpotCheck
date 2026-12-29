@@ -149,3 +149,8 @@
 .section-divider {
   margin: 4px 0;
 }
+
+/* Room for the floating label of the lower one. */
+.full-width + .full-width {
+  margin-top: 8px;
+}

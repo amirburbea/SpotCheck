@@ -245,8 +245,8 @@
 .add-equipment-form {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 8px;
+  align-items: center;
+  gap: 14px 8px;
 }
 
 .field-type {
@@ -267,10 +267,6 @@
 
 .field-notes {
   flex: 1 1 170px;
-}
-
-.add-btn {
-  margin-top: 4px;
 }
 
 .inventory-header {
@@ -351,8 +347,8 @@
 .equipment-edit-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 8px;
+  align-items: center;
+  gap: 14px 8px;
   padding: 12px 8px;
   border-bottom: 1px solid var(--border);
   background: var(--surface-elevated);
@@ -364,7 +360,6 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-top: 4px;
 }
 
 .empty-hint {

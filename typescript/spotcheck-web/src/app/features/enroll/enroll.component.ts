@@ -33,7 +33,7 @@ import { WebOidcAuthService } from '../../core/web-oidc-auth.service';
         </p>
 
         <form class="enroll-form" (submit)="redeem($event)">
-          <mat-form-field appearance="outline" class="full-width">
+          <mat-form-field class="full-width">
             <mat-label>Invite code</mat-label>
             <input
               matInput

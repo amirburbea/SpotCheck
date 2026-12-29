@@ -28,7 +28,7 @@
       <h2 class="section-heading">Identity &amp; training defaults</h2>
 
       <div class="form-grid">
-        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="span-2">
+        <mat-form-field class="span-2">
           <mat-label>Preferred name (optional)</mat-label>
           <input
             matInput
@@ -44,8 +44,8 @@
           </mat-hint>
         </mat-form-field>
 
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
-          <mat-label>Default workout duration</mat-label>
+        <mat-form-field>
+          <mat-label>Workout length</mat-label>
           <mat-select
             #durationSelect="matSelect"
             [formField]="profileForm.defaultDurationMin"
@@ -60,7 +60,7 @@
           </mat-select>
         </mat-form-field>
 
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-form-field>
           <mat-label>Default weight unit</mat-label>
           <mat-select
             #unitSelect="matSelect"
@@ -73,7 +73,7 @@
           </mat-select>
         </mat-form-field>
 
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-form-field>
           <mat-label>Preferred split</mat-label>
           <mat-select [formField]="profileForm.preferredSplit">
             @for (opt of splitOptions; track opt.value) {
@@ -84,7 +84,7 @@
           </mat-select>
         </mat-form-field>
 
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-form-field>
           <mat-label>Days per week</mat-label>
           <input matInput type="number" [formField]="profileForm.daysPerWeek" />
         </mat-form-field>
@@ -170,7 +170,7 @@
         </div>
       </div>
 
-      <mat-form-field appearance="outline" class="full-width">
+      <mat-form-field class="full-width">
         <mat-label>Specific target or event (optional)</mat-label>
         <input
           matInput
@@ -201,7 +201,7 @@
       <mat-divider class="section-divider" />
 
       <div class="form-grid">
-        <mat-form-field appearance="outline" class="span-2">
+        <mat-form-field class="span-2">
           <mat-label>Coach tone</mat-label>
           <mat-select [formField]="profileForm.coachingTone">
             @for (opt of toneOptions; track opt.value) {
@@ -212,7 +212,7 @@
           </mat-select>
         </mat-form-field>
 
-        <mat-form-field appearance="outline">
+        <mat-form-field>
           <mat-label>Cue verbosity</mat-label>
           <mat-select [formField]="profileForm.cueVerbosity">
             @for (opt of verbosityOptions; track opt.value) {
@@ -223,7 +223,7 @@
           </mat-select>
         </mat-form-field>
 
-        <mat-form-field appearance="outline">
+        <mat-form-field>
           <mat-label>Rest timer style</mat-label>
           <mat-select [formField]="profileForm.restTimerStyle">
             @for (opt of restStyleOptions; track opt.value) {
@@ -257,7 +257,7 @@
         </mat-chip-listbox>
       </div>
 
-      <mat-form-field appearance="outline" class="full-width">
+      <mat-form-field class="full-width">
         <mat-label>Squat depth threshold</mat-label>
         <mat-select [formField]="profileForm.squatDepthOverrideDeg">
           <mat-option [value]="null" matTooltip="Standard parallel (95°)" matTooltipPosition="right" matTooltipTouchGestures="off">
@@ -272,7 +272,7 @@
         </mat-select>
       </mat-form-field>
 
-      <mat-form-field appearance="outline" class="full-width">
+      <mat-form-field class="full-width">
         <mat-label>Additional injury or mobility notes</mat-label>
         <textarea
           matInput

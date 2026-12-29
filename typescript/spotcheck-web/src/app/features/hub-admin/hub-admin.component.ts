@@ -56,7 +56,7 @@ import { HubAdminApiService } from '../../core/hub-admin-api.service';
           </p>
 
           <form class="invite-form" (submit)="createInvite($event)">
-            <mat-form-field appearance="outline" class="expiry-field">
+            <mat-form-field class="expiry-field">
               <mat-label>Expires in</mat-label>
               <mat-select [formField]="inviteForm.expiresInHours">
                 @for (opt of expiryOptions; track opt.hours) {
@@ -257,9 +257,10 @@ import { HubAdminApiService } from '../../core/hub-admin-api.service';
     }
     .invite-form {
       display: flex;
-      align-items: flex-start;
+      align-items: center;
       gap: 10px;
       flex-wrap: wrap;
+      margin-bottom: 16px;
     }
     .expiry-field {
       width: 180px;
