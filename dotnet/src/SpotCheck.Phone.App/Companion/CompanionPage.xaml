@@ -2,9 +2,9 @@
 <!-- True black and dim, because this screen stays on for a whole workout. -->
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-             xmlns:app="clr-namespace:SpotCheck.App.Companion"
-             xmlns:vm="clr-namespace:SpotCheck.Phone.Companion;assembly=SpotCheck.Phone"
-             x:Class="SpotCheck.App.Companion.CompanionPage"
+             xmlns:app="clr-namespace:SpotCheck.Phone.App.Companion"
+             xmlns:vm="clr-namespace:SpotCheck.Phone.Core.Companion;assembly=SpotCheck.Phone.Core"
+             x:Class="SpotCheck.Phone.App.Companion.CompanionPage"
              x:DataType="vm:CompanionViewModel"
              BackgroundColor="Black">
 

@@ -1,6 +1,6 @@
-using SpotCheck.Phone.Companion;
+using SpotCheck.Phone.Core.Companion;
 
-namespace SpotCheck.App.Companion;
+namespace SpotCheck.Phone.App.Companion;
 
 public partial class CompanionPage : ContentPage
 {
@@ -44,9 +44,15 @@ public partial class CompanionPage : ContentPage
 
     private async Task AskForPermissionsAsync()
     {
-        bool hasCamera = await Permissions.RequestAsync<Permissions.Camera>() == PermissionStatus.Granted;
-        bool hasBluetooth = await Permissions.RequestAsync<Permissions.Bluetooth>() == PermissionStatus.Granted;
+        bool hasCamera = await IsGranted<Permissions.Camera>();
+        bool hasBluetooth = await IsGranted<Permissions.Bluetooth>();
         this._viewModel.OnPermissionsAnswered(hasCamera && hasBluetooth);
+
+        static async Task<bool> IsGranted<TPermission>()
+            where TPermission : Permissions.BasePermission, new()
+        {
+            return await Permissions.RequestAsync<TPermission>().ConfigureAwait(false) == PermissionStatus.Granted;
+        }
     }
 
     private static void SetBrightness(float brightness)

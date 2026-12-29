@@ -1,7 +1,7 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 
-namespace SpotCheck.Phone.Companion;
+namespace SpotCheck.Phone.Core.Companion;
 
 /// <summary>The companion screen's text. Create it on the UI thread, because updates are sent back there.</summary>
 public sealed partial class CompanionViewModel : ObservableObject

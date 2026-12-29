@@ -1,9 +1,9 @@
 using Android.App;
 using Android.Content.PM;
 using Android.Runtime;
-using SpotCheck.Phone.Companion;
+using SpotCheck.Phone.Core.Companion;
 
-namespace SpotCheck.App;
+namespace SpotCheck.Phone.App;
 
 [Activity(Theme = "@style/Maui.SplashTheme", MainLauncher = true, Exported = true, LaunchMode = LaunchMode.SingleTop,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.ScreenLayout

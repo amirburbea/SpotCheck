@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
 
-namespace SpotCheck.Phone.Companion;
+namespace SpotCheck.Phone.Core.Companion;
 
 /// <summary>What the main phone wants from a companion. The values are the bytes sent over Bluetooth.</summary>
 public enum SensorMode : byte

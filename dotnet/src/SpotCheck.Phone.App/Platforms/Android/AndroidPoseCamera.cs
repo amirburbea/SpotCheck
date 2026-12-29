@@ -15,11 +15,11 @@ using MediaPipe.Tasks.Components.Containers;
 using MediaPipe.Tasks.Core;
 using MediaPipe.Tasks.Vision.Core;
 using MediaPipe.Tasks.Vision.PoseLandmarker;
-using SpotCheck.Phone.Companion;
+using SpotCheck.Phone.Core.Companion;
 using SpotCheck.Protocol;
 using Size = Android.Util.Size;
 
-namespace SpotCheck.App;
+namespace SpotCheck.Phone.App;
 
 /// <summary>
 /// The companion's camera and pose detection, set up like <c>CompanionPosePipeline.kt</c>.

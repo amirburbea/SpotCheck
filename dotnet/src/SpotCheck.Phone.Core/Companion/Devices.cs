@@ -1,6 +1,6 @@
 using SpotCheck.Protocol;
 
-namespace SpotCheck.Phone.Companion;
+namespace SpotCheck.Phone.Core.Companion;
 
 public enum LinkState
 {

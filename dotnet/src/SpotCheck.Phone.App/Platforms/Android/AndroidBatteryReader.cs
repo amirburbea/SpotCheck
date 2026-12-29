@@ -1,8 +1,8 @@
 using Android.Content;
 using Android.OS;
-using SpotCheck.Phone.Companion;
+using SpotCheck.Phone.Core.Companion;
 
-namespace SpotCheck.App;
+namespace SpotCheck.Phone.App;
 
 /// <summary>MAUI's own battery API doesn't report the temperature.</summary>
 internal sealed class AndroidBatteryReader : IBatteryReader

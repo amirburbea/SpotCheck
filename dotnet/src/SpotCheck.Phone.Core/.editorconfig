@@ -1,6 +1,6 @@
 # This library is called from the UI thread, so every await must say where it continues:
 #   ConfigureAwait(false) in services (network, storage, Bluetooth), so they don't tie up the UI thread
 #   ConfigureAwait(true) in view models, because they change what is on screen
-# SpotCheck.App's pages don't need it: a plain await already returns to the UI thread.
+# SpotCheck.Phone.App's pages don't need it: a plain await already returns to the UI thread.
 [*.cs]
 dotnet_diagnostic.CA2007.severity = error

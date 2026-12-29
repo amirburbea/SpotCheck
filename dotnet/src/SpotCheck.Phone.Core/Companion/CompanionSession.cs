@@ -1,6 +1,6 @@
 using SpotCheck.Protocol;
 
-namespace SpotCheck.Phone.Companion;
+namespace SpotCheck.Phone.Core.Companion;
 
 /// <summary>What the companion screen shows.</summary>
 public sealed record CompanionStatus(LinkState Link, SensorMode Mode, bool IsCameraOn, int Fps, BodyView Body, int BytesPerSecond);

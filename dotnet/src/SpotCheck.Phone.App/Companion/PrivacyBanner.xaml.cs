@@ -1,4 +1,4 @@
-namespace SpotCheck.App.Companion;
+namespace SpotCheck.Phone.App.Companion;
 
 public partial class PrivacyBanner : VerticalStackLayout
 {

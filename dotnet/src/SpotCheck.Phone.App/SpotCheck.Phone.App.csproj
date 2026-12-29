@@ -5,7 +5,7 @@
     <OutputType>Exe</OutputType>
     <UseMaui>true</UseMaui>
     <SingleProject>true</SingleProject>
-    <RootNamespace>SpotCheck.App</RootNamespace>
+    <RootNamespace>SpotCheck.Phone.App</RootNamespace>
     <ApplicationTitle>SpotCheck C#</ApplicationTitle>
     <ApplicationId>app.spotcheck.maui</ApplicationId>
     <ApplicationDisplayVersion>0.1.0-alpha</ApplicationDisplayVersion>
@@ -24,7 +24,7 @@
     <PackageReference Include="Xamarin.AndroidX.Camera.Lifecycle" Version="1.7.0" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\SpotCheck.Phone\SpotCheck.Phone.csproj" />
+    <ProjectReference Include="..\SpotCheck.Phone.Core\SpotCheck.Phone.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
     <MauiIcon Include="Resources\AppIcon\appicon_background.svg" ForegroundFile="Resources\AppIcon\appicon_foreground.png" Color="#0D1420" />

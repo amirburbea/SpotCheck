@@ -1,7 +1,7 @@
-using SpotCheck.App.Companion;
-using SpotCheck.Phone.Companion;
+using SpotCheck.Phone.App.Companion;
+using SpotCheck.Phone.Core.Companion;
 
-namespace SpotCheck.App;
+namespace SpotCheck.Phone.App;
 
 public static class MauiProgram
 {

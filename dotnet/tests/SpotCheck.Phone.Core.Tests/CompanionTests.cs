@@ -1,10 +1,10 @@
 using System.Buffers.Binary;
 using Microsoft.Extensions.Time.Testing;
-using SpotCheck.Phone.Companion;
+using SpotCheck.Phone.Core.Companion;
 using SpotCheck.Protocol;
 using Xunit;
 
-namespace SpotCheck.Phone.Tests;
+namespace SpotCheck.Phone.Core.Tests;
 
 public sealed class CompanionTests
 {

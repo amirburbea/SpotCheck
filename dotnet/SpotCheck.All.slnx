@@ -4,11 +4,11 @@
     <Project Path="src/SpotCheck.Core/SpotCheck.Core.csproj" />
     <Project Path="src/SpotCheck.Data/SpotCheck.Data.csproj" />
     <Project Path="src/SpotCheck.Brain/SpotCheck.Brain.csproj" />
-    <Project Path="src/SpotCheck.Phone/SpotCheck.Phone.csproj" />
-    <Project Path="src/SpotCheck.App/SpotCheck.App.csproj" />
+    <Project Path="src/SpotCheck.Phone.Core/SpotCheck.Phone.Core.csproj" />
+    <Project Path="src/SpotCheck.Phone.App/SpotCheck.Phone.App.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/SpotCheck.Core.Tests/SpotCheck.Core.Tests.csproj" />
-    <Project Path="tests/SpotCheck.Phone.Tests/SpotCheck.Phone.Tests.csproj" />
+    <Project Path="tests/SpotCheck.Phone.Core.Tests/SpotCheck.Phone.Core.Tests.csproj" />
   </Folder>
 </Solution>

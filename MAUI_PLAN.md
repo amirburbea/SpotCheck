@@ -43,15 +43,15 @@ Sign-in, fingerprint unlock, web pages, speech and rear display were tried after
 
 ```text
 dotnet/src/SpotCheck.Core, SpotCheck.Protocol   unchanged, referenced directly
-dotnet/src/SpotCheck.Phone                      plain net11.0: workout flow, Brain connection, companion roster, view models, interfaces
-dotnet/src/SpotCheck.App                        MAUI: XAML pages, skeleton drawing, Platforms/Android
-dotnet/tests/SpotCheck.Phone.Tests              no phone, database or Brain needed
+dotnet/src/SpotCheck.Phone.Core                 plain net11.0: workout flow, Brain connection, companion roster, view models, interfaces
+dotnet/src/SpotCheck.Phone.App                  MAUI: XAML pages, skeleton drawing, Platforms/Android
+dotnet/tests/SpotCheck.Phone.Core.Tests         no phone, database or Brain needed
 ```
 
-- Interfaces in `SpotCheck.Phone`: pose source, companion link, main-phone link, speech, secure token store, sign-in, device settings.
+- Interfaces in `SpotCheck.Phone.Core`: pose source, companion link, main-phone link, speech, secure token store, sign-in, device settings.
 - Two solution files over the same projects:
-  - `SpotCheck.slnx`: Brain, Core, Data, Protocol, `SpotCheck.Phone` and all tests. Plain `net11.0`, so it builds and tests anywhere, including Debian and Docker, without the MAUI workload.
-  - `SpotCheck.All.slnx`: all of that plus `SpotCheck.App`. This is the one to open in Visual Studio.
+  - `SpotCheck.slnx`: Brain, Core, Data, Protocol, `SpotCheck.Phone.Core` and all tests. Plain `net11.0`, so it builds and tests anywhere, including Debian and Docker, without the MAUI workload.
+  - `SpotCheck.All.slnx`: all of that plus `SpotCheck.Phone.App`. This is the one to open in Visual Studio.
   - A new project goes in both, except projects that need the MAUI workload. Commands name the solution, because `dotnet build` with no name fails when a folder has two.
 - C# style follows `.editorconfig`, as in the rest of `dotnet/`.
 
@@ -76,7 +76,7 @@ Tested in the throwaway app, on the Fold (Android 17):
 
 **Worth knowing for the real app:**
 - MAUI's `WebView` opens `about:blank` before the real page. The rule that keeps web pages on the Brain's address must allow it, or every page stays blank.
-- The sign-in logic needs no Android code apart from opening the browser and storing the token, so it can live in `SpotCheck.Phone`.
+- The sign-in logic needs no Android code apart from opening the browser and storing the token, so it can live in `SpotCheck.Phone.Core`.
 - The rear camera still has to be selected while the rear display is active.
 
 ### 2. Companion, used with the Kotlin main phone: passed 2026-12-28

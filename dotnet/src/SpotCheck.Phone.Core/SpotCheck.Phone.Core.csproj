@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- The phone app's logic and view models. No Android or MAUI here, so it can be tested on any computer. -->
   <PropertyGroup>
-    <RootNamespace>SpotCheck.Phone</RootNamespace>
+    <RootNamespace>SpotCheck.Phone.Core</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />

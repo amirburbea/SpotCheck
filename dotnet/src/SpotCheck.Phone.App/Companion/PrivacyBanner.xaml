@@ -2,7 +2,7 @@
 <!-- A promise: camera images stay in memory on this phone and are never saved or sent. Goes on every camera screen. -->
 <VerticalStackLayout xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
                      xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-                     x:Class="SpotCheck.App.Companion.PrivacyBanner"
+                     x:Class="SpotCheck.Phone.App.Companion.PrivacyBanner"
                      Padding="16,6">
 
     <!-- Bright green on black, to be readable from a few steps away. -->

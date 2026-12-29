@@ -5,10 +5,10 @@ using Android.Content;
 using Android.OS;
 using Android.Util;
 using Java.Util;
-using SpotCheck.Phone.Companion;
+using SpotCheck.Phone.Core.Companion;
 using SpotCheck.Protocol;
 
-namespace SpotCheck.App;
+namespace SpotCheck.Phone.App;
 
 /// <summary>
 /// The companion's Bluetooth server: it advertises, streams poses in single 310-byte notifications and answers clock pings.

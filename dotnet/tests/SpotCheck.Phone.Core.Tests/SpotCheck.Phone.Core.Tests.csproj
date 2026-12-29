@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <RootNamespace>SpotCheck.Phone.Tests</RootNamespace>
+    <RootNamespace>SpotCheck.Phone.Core.Tests</RootNamespace>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
@@ -14,6 +14,6 @@
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\src\SpotCheck.Phone\SpotCheck.Phone.csproj" />
+    <ProjectReference Include="..\..\src\SpotCheck.Phone.Core\SpotCheck.Phone.Core.csproj" />
   </ItemGroup>
 </Project>

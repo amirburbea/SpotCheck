@@ -1,7 +1,7 @@
 using Android.Bluetooth;
 using Android.Content;
 
-namespace SpotCheck.App;
+namespace SpotCheck.Phone.App;
 
 /// <summary>Reports when the user (or airplane mode) turns Bluetooth on or off. Calls back on the main thread.</summary>
 internal sealed class BluetoothSwitch(Action<bool> onChange) : BroadcastReceiver

@@ -1,6 +1,6 @@
-using SpotCheck.App.Companion;
+using SpotCheck.Phone.App.Companion;
 
-namespace SpotCheck.App;
+namespace SpotCheck.Phone.App;
 
 public partial class App : Application
 {
