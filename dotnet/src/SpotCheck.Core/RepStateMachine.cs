@@ -75,13 +75,11 @@ public sealed class RepStateMachine(ExerciseDefinition exercise)
         {
             return;
         }
-
         if (!this._views.TryGetValue(angle, out AngleView? view))
         {
             view = new AngleView { Metrics = metrics, MinDriver = driverValue, MaxDriver = driverValue };
             this._views[angle] = view;
         }
-
         view.Metrics = metrics;
         view.TsDeltaMs = tsDeltaMs;
         view.MinDriver = MathF.Min(view.MinDriver, driverValue);
@@ -97,17 +95,13 @@ public sealed class RepStateMachine(ExerciseDefinition exercise)
         {
             return new RepStepResult(this._phase, this._repCount, null, []);
         }
-
         List<TriggeredCue> cues = [];
         RepCompletedEvent? completedRep = null;
-
         bool isDescendingFirst = this._cycle.Direction == RepDirection.DescendingThenAscending;
         float startEdge = isDescendingFirst ? this._cycle.TopThreshold : this._cycle.BottomThreshold;
         float turnEdge = isDescendingFirst ? this._cycle.BottomThreshold : this._cycle.TopThreshold;
-
         this._minAngle = MathF.Min(this._minAngle, driverValue);
         this._maxAngle = MathF.Max(this._maxAngle, driverValue);
-
         switch (this._phase)
         {
             case RepPhase.Top:
@@ -125,10 +119,8 @@ public sealed class RepStateMachine(ExerciseDefinition exercise)
                     this.ResetViewExtremes();
                 }
                 break;
-
             case RepPhase.Descending:
                 this.EvaluateRules(RulePhase.Descending, tsDeltaMs, metrics, activeAngleHint, cues);
-
                 bool reachedBottom = isDescendingFirst
                     ? driverValue <= turnEdge
                     : driverValue >= turnEdge;
@@ -138,7 +130,6 @@ public sealed class RepStateMachine(ExerciseDefinition exercise)
                     this._bottomReachedMs = tsDeltaMs;
                 }
                 break;
-
             case RepPhase.Bottom:
                 bool leavingBottom = isDescendingFirst
                     ? driverValue > turnEdge
@@ -157,10 +148,8 @@ public sealed class RepStateMachine(ExerciseDefinition exercise)
                     this._phase = RepPhase.Ascending;
                 }
                 break;
-
             case RepPhase.Ascending:
                 this.EvaluateRules(RulePhase.Ascending, tsDeltaMs, metrics, activeAngleHint, cues);
-
                 bool reachedTop = isDescendingFirst
                     ? driverValue >= startEdge
                     : driverValue <= startEdge;
@@ -178,7 +167,6 @@ public sealed class RepStateMachine(ExerciseDefinition exercise)
                             MaxAngle: this._maxAngle,
                             FormFlags: [.. this._currentRepFlags]);
                     }
-
                     this._phase = RepPhase.Top;
                     this._minAngle = driverValue;
                     this._maxAngle = driverValue;
@@ -186,7 +174,6 @@ public sealed class RepStateMachine(ExerciseDefinition exercise)
                 }
                 break;
         }
-
         this.EvaluateRules(RulePhase.Always, tsDeltaMs, metrics, activeAngleHint, cues);
         return new RepStepResult(this._phase, this._repCount, completedRep, cues);
     }
@@ -217,18 +204,15 @@ public sealed class RepStateMachine(ExerciseDefinition exercise)
         {
             return activeMetrics;
         }
-
         if (!this._views.TryGetValue(rule.PreferredAngle, out AngleView? view) ||
             Math.Abs((long)tsDeltaMs - view.TsDeltaMs) > MaxViewAgeMs)
         {
             return null;
         }
-
         if (rule.Phase != RulePhase.Bottom)
         {
             return view.Metrics;
         }
-
         return new Dictionary<string, float>(view.Metrics, StringComparer.OrdinalIgnoreCase)
         {
             [this._cycle.Driver] = this._cycle.Direction == RepDirection.DescendingThenAscending
@@ -249,7 +233,6 @@ public sealed class RepStateMachine(ExerciseDefinition exercise)
             }
             return false;
         }
-
         this._debounceCount = 0;
         return false;
     }
@@ -267,34 +250,28 @@ public sealed class RepStateMachine(ExerciseDefinition exercise)
             {
                 continue;
             }
-
             IReadOnlyDictionary<string, float>? ruleMetrics = this.SelectMetrics(rule, tsDeltaMs, metrics, activeAngleHint);
             if (ruleMetrics is null)
             {
                 continue;
             }
-
             if (!ruleMetrics.TryGetValue(rule.Metric, out float value))
             {
                 continue;
             }
-
             if (!RuleMatches(value, rule.Condition, rule.Threshold))
             {
                 continue;
             }
-
             if (this._lastCueMs.TryGetValue(rule.Id, out int lastMs) && tsDeltaMs - lastMs < rule.CooldownMs)
             {
                 continue;
             }
-
             this._lastCueMs[rule.Id] = tsDeltaMs;
             if (!this._currentRepFlags.Contains(rule.Id, StringComparer.OrdinalIgnoreCase))
             {
                 this._currentRepFlags.Add(rule.Id);
             }
-
             cues.Add(new TriggeredCue(
                 rule.Id,
                 rule.CueText,

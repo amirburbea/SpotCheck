@@ -90,7 +90,6 @@ public sealed class OidcTokenValidator : IOidcTokenValidator
                 this._providersByIssuer[p.Issuer] = p;
             }
         }
-
         this._configManagerFactory = configManagerFactory ?? CreateDefaultConfigManager;
     }
 
@@ -100,7 +99,6 @@ public sealed class OidcTokenValidator : IOidcTokenValidator
         {
             return null;
         }
-
         // Unvalidated issuer peek strictly for provider routing (never grants trust).
         JsonWebToken unvalidated = this._handler.ReadJsonWebToken(token);
         if (string.IsNullOrWhiteSpace(unvalidated.Issuer) ||
@@ -108,12 +106,9 @@ public sealed class OidcTokenValidator : IOidcTokenValidator
         {
             return null;
         }
-
         IConfigurationManager<OpenIdConnectConfiguration> mgr =
             this._configManagers.GetOrAdd(provider.Issuer, _ => this._configManagerFactory(provider));
-
         OpenIdConnectConfiguration oidcConfig = await mgr.GetConfigurationAsync(ct);
-
         TokenValidationParameters validationParams = new()
         {
             ValidateIssuer = true,
@@ -125,37 +120,31 @@ public sealed class OidcTokenValidator : IOidcTokenValidator
             ValidateLifetime = true,
             ClockSkew = TimeSpan.FromMinutes(2),
         };
-
         TokenValidationResult result = await this._handler.ValidateTokenAsync(token, validationParams);
         if (!result.IsValid || result.ClaimsIdentity is null)
         {
             return null;
         }
-
         ClaimsIdentity identity = result.ClaimsIdentity;
         if (!HasRequiredPermission(identity, provider.Permissions))
         {
             return null;
         }
-
         string? subject = identity.FindFirst("sub")?.Value;
         if (string.IsNullOrWhiteSpace(subject))
         {
             return null;
         }
-
         if (!this.IsEnrolledOnHub(identity, provider.Issuer, subject))
         {
             return null;
         }
-
         string displayName =
             identity.FindFirst("name")?.Value ??
             identity.FindFirst("preferred_username")?.Value ??
             identity.FindFirst("email")?.Value ??
             identity.FindFirst("upn")?.Value ??
             subject;
-
         Guid accountId = DeterministicGuidFromSubject($"{provider.Issuer}|{subject}");
         return new AuthenticatedCaller(accountId, subject, displayName, provider.Scheme);
     }
@@ -168,7 +157,6 @@ public sealed class OidcTokenValidator : IOidcTokenValidator
         {
             return true;
         }
-
         if (requireScope)
         {
             IEnumerable<string> scopes = identity.FindAll("scp").Concat(identity.FindAll("scope"))
@@ -178,7 +166,6 @@ public sealed class OidcTokenValidator : IOidcTokenValidator
                 return true;
             }
         }
-
         if (requireRole)
         {
             IEnumerable<string> roles = identity.FindAll("roles")
@@ -188,7 +175,6 @@ public sealed class OidcTokenValidator : IOidcTokenValidator
                 return true;
             }
         }
-
         return false;
     }
 
@@ -200,7 +186,6 @@ public sealed class OidcTokenValidator : IOidcTokenValidator
         {
             return true;
         }
-
         if (hasSubjectList)
         {
             string composite = $"{issuer}|{subject}";
@@ -211,7 +196,6 @@ public sealed class OidcTokenValidator : IOidcTokenValidator
                 return true;
             }
         }
-
         if (hasEmailList)
         {
             string?[] candidates =
@@ -229,7 +213,6 @@ public sealed class OidcTokenValidator : IOidcTokenValidator
                 }
             }
         }
-
         return false;
     }
 

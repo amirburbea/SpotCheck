@@ -16,7 +16,6 @@ public sealed class ProtocolAndMathTests
         Vector3[] world = Enumerable.Range(0, PoseFrame.LandmarkCount)
             .Select(i => new Vector3(i * 0.01f, -0.5f, 0.25f))
             .ToArray();
-
         PoseFrame input = new()
         {
             CameraSlot = 1,
@@ -28,13 +27,10 @@ public sealed class ProtocolAndMathTests
             ImageLandmarks = image,
             WorldLandmarks = world,
         };
-
         Span<byte> buffer = stackalloc byte[PoseFrame.FrameSizeWithWorld];
         int written = PoseFrame.EncodeFrame(input, buffer);
-
         Assert.Equal(PoseFrame.FrameSizeWithWorld, written);
         Assert.Equal((byte)MessageType.PoseFrame, buffer[0]);
-
         PoseFrame decoded = PoseFrame.DecodeBody(buffer[1..written]);
         Assert.Equal((byte)1, decoded.CameraSlot);
         Assert.Equal(42u, decoded.FrameSeq);
@@ -55,7 +51,6 @@ public sealed class ProtocolAndMathTests
             new Vector3(0f, 1f, 0f),
             new Vector3(0f, 0f, 0f),
             new Vector3(1f, 0f, 0f));
-
         Assert.Equal(90f, deg, precision: 2);
     }
 
@@ -65,7 +60,6 @@ public sealed class ProtocolAndMathTests
         float deg = FormMath.AngleToVertical(
             new Vector3(0f, 0f, 0f),
             new Vector3(0f, -1f, 0f));
-
         Assert.Equal(0f, deg, precision: 2);
     }
 
@@ -80,13 +74,10 @@ public sealed class ProtocolAndMathTests
             Flags = AudioCueChunkFlags.FinalChunk,
             OpusPayload = opus,
         };
-
         byte[] buf = new byte[1 + AudioCueChunk.HeaderSize + opus.Length];
         int written = AudioCueChunk.EncodeFrame(chunk, buf);
-
         Assert.Equal(buf.Length, written);
         Assert.Equal((byte)MessageType.AudioCueChunk, buf[0]);
-
         AudioCueChunk decoded = AudioCueChunk.DecodeBody(buf.AsSpan(1, written - 1));
         Assert.Equal(77u, decoded.CueId);
         Assert.Equal((ushort)3, decoded.ChunkIndex);

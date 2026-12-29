@@ -109,7 +109,6 @@ internal sealed class AndroidPoseCamera : Java.Lang.Object, IPoseCamera, ImageAn
             {
                 return;
             }
-
             this._upright.Disable();
             this._analysis.ClearAnalyzer();
             this._analysis = null;
@@ -118,13 +117,12 @@ internal sealed class AndroidPoseCamera : Java.Lang.Object, IPoseCamera, ImageAn
         });
     }
 
-    private void Bind(Java.Util.Concurrent.IFuture ready)
+    private void Bind(IFuture ready)
     {
         if (!this._isOn || this._analysis is not null)
         {
             return;
         }
-
         try
         {
             this._provider = (ProcessCameraProvider)ready.Get()!;
@@ -184,7 +182,6 @@ internal sealed class AndroidPoseCamera : Java.Lang.Object, IPoseCamera, ImageAn
                 this._hasSeenPicture = true;
                 Log.Info(Tag, $"First picture {now - this._turnedOnMs} ms after turning on");
             }
-
             if (this._isOn && this.WantsFrame?.Invoke(now) == true)
             {
                 this.Look(image, now);
@@ -213,7 +210,6 @@ internal sealed class AndroidPoseCamera : Java.Lang.Object, IPoseCamera, ImageAn
             turn.PostRotate(rotation);
             upright = Bitmap.CreateBitmap(raw, 0, 0, raw.Width, raw.Height, turn, false)!;
         }
-
         this._aspectRatio = (float)upright.Width / upright.Height;
         using (BitmapImageBuilder builder = new(upright))
         using (MPImage picture = builder.Build()!)
@@ -223,7 +219,6 @@ internal sealed class AndroidPoseCamera : Java.Lang.Object, IPoseCamera, ImageAn
                 this._model?.DetectAsync(picture, atMs);
             }
         }
-
         if (!ReferenceEquals(upright, raw))
         {
             upright.Dispose();
@@ -248,13 +243,11 @@ internal sealed class AndroidPoseCamera : Java.Lang.Object, IPoseCamera, ImageAn
         {
             return null;
         }
-
         if (!this._hasSeenPerson)
         {
             this._hasSeenPerson = true;
             Log.Info(Tag, $"First person {SystemClock.ElapsedRealtime() - this._turnedOnMs} ms after turning on");
         }
-
         ImageLandmark[] image = new ImageLandmark[PoseFrame.LandmarkCount];
         for (int i = 0; i < image.Length; i++)
         {
@@ -263,7 +256,6 @@ internal sealed class AndroidPoseCamera : Java.Lang.Object, IPoseCamera, ImageAn
             bool isInPicture = x is >= 0 and <= 1 && y is >= 0 and <= 1;
             image[i] = new ImageLandmark(Math.Clamp(x, 0, 1), Math.Clamp(y, 0, 1), isInPicture ? ValueOr(joint.Visibility(), 0.9f) : 0);
         }
-
         Vector3[]? world = null;
         IList<IList<Landmark>> worldPeople = result.WorldLandmarks()!;
         if (worldPeople.Count > 0 && worldPeople[0].Count >= PoseFrame.LandmarkCount)
@@ -275,7 +267,6 @@ internal sealed class AndroidPoseCamera : Java.Lang.Object, IPoseCamera, ImageAn
                 world[i] = new Vector3(joint.X(), joint.Y(), joint.Z());
             }
         }
-
         return new PoseFrame
         {
             CameraSlot = 1,
@@ -298,7 +289,6 @@ internal sealed class AndroidPoseCamera : Java.Lang.Object, IPoseCamera, ImageAn
         {
             return fallback;
         }
-
         using Java.Lang.Object number = value.Get()!;
         return ((Java.Lang.Number)number).FloatValue();
     }

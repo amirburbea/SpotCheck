@@ -26,7 +26,6 @@ public sealed class AngularDevProxyMiddleware(
             await next(context);
             return;
         }
-
         string path = context.Request.Path.Value ?? "/";
         try
         {
@@ -39,12 +38,10 @@ public sealed class AngularDevProxyMiddleware(
                     req.Headers.TryAddWithoutValidation(key, (IEnumerable<string?>)values);
                 }
             }
-
             using HttpResponseMessage resp = await client.SendAsync(
                 req,
                 HttpCompletionOption.ResponseHeadersRead,
                 context.RequestAborted);
-
             if (resp.StatusCode != HttpStatusCode.NotFound)
             {
                 context.Response.StatusCode = (int)resp.StatusCode;
@@ -55,7 +52,6 @@ public sealed class AngularDevProxyMiddleware(
                         context.Response.Headers[key] = new StringValues([.. values]);
                     }
                 }
-
                 await resp.Content.CopyToAsync(context.Response.Body, context.RequestAborted);
                 return;
             }
@@ -68,7 +64,6 @@ public sealed class AngularDevProxyMiddleware(
         {
             return;
         }
-
         await next(context);
     }
 }

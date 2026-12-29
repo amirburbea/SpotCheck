@@ -17,7 +17,6 @@ public class MainActivity : MauiAppCompatActivity
         {
             IPlatformApplication.Current?.Services.GetService<CompanionSession>()?.Stop();
         }
-
         base.OnDestroy();
     }
 }

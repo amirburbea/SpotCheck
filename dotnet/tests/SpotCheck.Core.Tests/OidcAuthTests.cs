@@ -32,12 +32,10 @@ public sealed class OidcAuthTests
         {
             claims.Add(new("scope", scope));
         }
-
         if (name is not null)
         {
             claims.Add(new("name", name));
         }
-
         SecurityTokenDescriptor descriptor = new()
         {
             Issuer = issuer,
@@ -54,10 +52,8 @@ public sealed class OidcAuthTests
     {
         using RSA rsa = RSA.Create(2048);
         RsaSecurityKey key = new(rsa) { KeyId = "k1" };
-
         const string issuer = "https://identity.oraclecloud.com/";
         const string audience = "spotcheck-api-dev";
-
         AuthenticationOptions opts = new()
         {
             Providers =
@@ -72,9 +68,7 @@ public sealed class OidcAuthTests
                 }
             ],
         };
-
         OidcTokenValidator validator = new(opts, _ => new StaticOidcConfigManager(key, issuer));
-
         // 1. Valid signed token with matching issuer, audience, and scope
         string validJwt = SignJwt(key, issuer, audience, sub: "user-42", scope: "openid spotcheck.access", name: "Amir");
         AuthenticatedCaller? ok = await validator.ValidateBearerTokenAsync(validJwt);
@@ -82,19 +76,15 @@ public sealed class OidcAuthTests
         Assert.Equal("user-42", ok!.Subject);
         Assert.Equal("Amir", ok.DisplayName);
         Assert.Equal("OCI", ok.Scheme);
-
         // 2. Deterministic account UUID mapping
         AuthenticatedCaller? ok2 = await validator.ValidateBearerTokenAsync(validJwt);
         Assert.Equal(ok.AccountId, ok2!.AccountId);
-
         // 3. Unknown issuer -> strictly rejected (no fallback)
         string badIssuerJwt = SignJwt(key, "https://evil.example.com/", audience, sub: "user-42", scope: "spotcheck.access");
         Assert.Null(await validator.ValidateBearerTokenAsync(badIssuerJwt));
-
         // 4. Missing required scope -> rejected
         string badScopeJwt = SignJwt(key, issuer, audience, sub: "user-42", scope: "openid profile");
         Assert.Null(await validator.ValidateBearerTokenAsync(badScopeJwt));
-
         // 5. Hub AuthZ allowlist: valid public-IdP JWT rejected unless email/subject is enrolled
         AuthenticationOptions allowlistOpts = new()
         {
@@ -104,7 +94,6 @@ public sealed class OidcAuthTests
         OidcTokenValidator allowlistValidator = new(allowlistOpts, _ => new StaticOidcConfigManager(key, issuer));
         string strangerJwt = SignJwt(key, issuer, audience, sub: "stranger-99", scope: "openid spotcheck.access", name: "Stranger");
         Assert.Null(await allowlistValidator.ValidateBearerTokenAsync(strangerJwt));
-
         SecurityTokenDescriptor enrolledDesc = new()
         {
             Issuer = issuer,

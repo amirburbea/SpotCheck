@@ -16,7 +16,6 @@ public static class FrameCodec
         {
             message.WriteTo(frame.AsSpan(1));
         }
-
         return frame;
     }
 
@@ -26,7 +25,6 @@ public static class FrameCodec
         {
             throw new FormatException("Empty wire frame.");
         }
-
         return (MessageType)frame[0];
     }
 }

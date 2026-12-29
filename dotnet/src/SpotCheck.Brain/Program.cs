@@ -88,7 +88,6 @@ app.MapGet("/api/auth/config", (AuthenticationOptions options) =>
             p.MobileRedirectUri ?? string.Empty,
             p.WebRedirectUri ?? string.Empty))
         .ToList();
-
     return Results.Ok(new
     {
         service = "SpotCheck.Brain",
@@ -119,18 +118,15 @@ app.Map("/ws", async (
         httpContext.Response.StatusCode = StatusCodes.Status400BadRequest;
         return;
     }
-
     AuthenticatedCaller? caller = await auth.ResolveAsync(httpContext, ct);
     if (caller is null)
     {
         httpContext.Response.StatusCode = StatusCodes.Status401Unauthorized;
         return;
     }
-
     CancellationToken accountRemoved = hub.AccountRemoved(caller.AccountId);
     using CancellationTokenSource connectionCts = CancellationTokenSource.CreateLinkedTokenSource(ct, accountRemoved);
     ct = connectionCts.Token;
-
     IAccountRepository? accounts = httpContext.RequestServices.GetService<IAccountRepository>();
     if (accounts is not null)
     {
@@ -141,18 +137,15 @@ app.Map("/ws", async (
             return;
         }
     }
-
     using WebSocket ws = await httpContext.WebSockets.AcceptWebSocketAsync();
     ManagedUserSession session = hub.GetOrCreate(caller.AccountId);
     byte[] buffer = new byte[16 * 1024];
     using SocketSender sender = new(ws);
-
     // Holds at most one wake-up: the reader always sends the latest status, so bursts collapse into one message.
     Channel<bool> saveSignal = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
     WorkoutSaveQueue saves = hub.SavesFor(caller.AccountId);
     void SignalSaveStatus() => saveSignal.Writer.TryWrite(true);
     saves.StatusChanged += SignalSaveStatus;
-
     using CancellationTokenSource heartbeatCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
     Task heartbeat = RunHeartbeatAsync(() => session, heartbeatCts.Token);
     Task saveUpdates = PushSaveStatusAsync(sender, saves, saveSignal.Reader, heartbeatCts.Token);
@@ -165,15 +158,12 @@ app.Map("/ws", async (
             {
                 break;
             }
-
             if (result.MessageType != WebSocketMessageType.Binary || result.Count < 1)
             {
                 continue;
             }
-
             MessageType msgType = (MessageType)buffer[0];
             ReadOnlySpan<byte> body = buffer.AsSpan(1, result.Count - 1);
-
             switch (msgType)
             {
                 case MessageType.RegisterSessionRequest:
@@ -185,7 +175,6 @@ app.Map("/ws", async (
                     {
                         recorder.RecordSessionEnded(previous.SessionId);
                     }
-
                     RegisterSessionResponse resp = await session.RegisterSessionAsync(req, ct);
                     recorder.RecordSessionRegistered(caller.AccountId, session.SessionId, resp.SessionStartEpochMs, req);
                     await sender.SendAsync(FrameCodec.EncodeControl(MessageType.RegisterSessionResponse, resp), ct);
@@ -236,12 +225,10 @@ app.Map("/ws", async (
                     {
                         await sender.SendAsync(FrameCodec.EncodeControl(MessageType.SensorControl, ctrl), ct);
                     }
-
                     if (debriefCue is not null)
                     {
                         await sender.SendAsync(FrameCodec.EncodeControl(MessageType.CoachCue, debriefCue), ct);
                     }
-
                     break;
                 }
                 case MessageType.EndSessionRequest:
@@ -255,7 +242,6 @@ app.Map("/ws", async (
                     {
                         await sender.SendAsync(FrameCodec.EncodeControl(MessageType.SensorControl, ctrl), ct);
                     }
-
                     // The next RegisterSessionRequest creates the next workout, so its clock starts when it does.
                     break;
                 }
@@ -267,7 +253,6 @@ app.Map("/ws", async (
                     {
                         await sender.SendAsync(FrameCodec.EncodeControl(MessageType.CoachCue, reply), ct);
                     }
-
                     break;
                 }
                 case MessageType.PoseFrame:
@@ -277,14 +262,12 @@ app.Map("/ws", async (
                     {
                         break;
                     }
-
                     recorder.RecordRawPoseFrame(session.SessionId, body, frame);
                     IReadOnlyList<CoachCue> cues = session.IngestPoseFrame(frame);
                     foreach (CoachCue cue in cues)
                     {
                         await sender.SendAsync(FrameCodec.EncodeControl(MessageType.CoachCue, cue), ct);
                     }
-
                     break;
                 }
             }
@@ -301,7 +284,6 @@ app.Map("/ws", async (
         await heartbeatCts.CancelAsync();
         await Task.WhenAll(heartbeat, saveUpdates);
     }
-
     if (ws.State is WebSocketState.Open or WebSocketState.CloseReceived)
     {
         await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "closing", CancellationToken.None);
@@ -353,7 +335,6 @@ static string FindExercisesDirectory(string startPath)
         {
             return candidate;
         }
-
         dir = dir.Parent;
     }
     return Path.Combine(startPath, "exercises");

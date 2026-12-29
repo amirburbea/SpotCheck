@@ -69,10 +69,8 @@ public sealed class CompanionSession : IDisposable
             {
                 return;
             }
-
             this._isRunning = true;
         }
-
         this._camera.Load();
         this._link.Start();
     }
@@ -85,13 +83,11 @@ public sealed class CompanionSession : IDisposable
             {
                 return;
             }
-
             this._isRunning = false;
             this._wasConnected = false;
             this.Rest();
             this.TurnCameraOff();
         }
-
         this._link.Stop();
         this._camera.Unload();
         this.Changed?.Invoke();
@@ -111,7 +107,6 @@ public sealed class CompanionSession : IDisposable
             {
                 return;
             }
-
             if (control.Mode == SensorMode.Idle)
             {
                 this.Rest();
@@ -128,7 +123,6 @@ public sealed class CompanionSession : IDisposable
                 }
             }
         }
-
         this.Changed?.Invoke();
     }
 
@@ -142,10 +136,8 @@ public sealed class CompanionSession : IDisposable
                 this.Rest();
                 this.TurnCameraOffAfter(LostLinkGrace);
             }
-
             this._wasConnected = isConnected;
         }
-
         this.Changed?.Invoke();
     }
 
@@ -157,7 +149,6 @@ public sealed class CompanionSession : IDisposable
             {
                 return false;
             }
-
             this._lastFrameMs = nowMs;
             return true;
         }
@@ -173,17 +164,14 @@ public sealed class CompanionSession : IDisposable
             {
                 return;
             }
-
             BodyView body = BodyViews.Of(frame);
             hasNews = this.CountFrame() | body != this._body;
             this._body = body;
         }
-
         if (frame is not null)
         {
             this._link.Send(frame);
         }
-
         if (hasNews)
         {
             this.Changed?.Invoke();
@@ -198,13 +186,11 @@ public sealed class CompanionSession : IDisposable
             this._fpsWindowStart = this._time.GetTimestamp();
             return false;
         }
-
         TimeSpan elapsed = this._time.GetElapsedTime(this._fpsWindowStart);
         if (elapsed < TimeSpan.FromSeconds(1))
         {
             return false;
         }
-
         // The first frame only starts the clock.
         this._fps = (int)Math.Round((this._fpsWindowFrames - 1) / elapsed.TotalSeconds);
         this._fpsWindowFrames = 1;
@@ -237,10 +223,8 @@ public sealed class CompanionSession : IDisposable
             {
                 return;
             }
-
             this.TurnCameraOff();
         }
-
         this.Changed?.Invoke();
     }
 

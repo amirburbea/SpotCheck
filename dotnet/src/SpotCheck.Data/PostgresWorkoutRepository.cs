@@ -13,7 +13,6 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
     {
         await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
         await using NpgsqlTransaction tx = await conn.BeginTransactionAsync(ct);
-
         // A retry after a lost reply may find the session already open.
         await using (NpgsqlCommand existsCmd = new("""
             SELECT EXISTS (SELECT 1 FROM workout_session WHERE account_id = $1 AND lower(session_period) = $2);
@@ -26,7 +25,6 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
                 return;
             }
         }
-
         // A Brain restart can leave this account's previous session open-ended, which would overlap the new one
         // and block every save. Close it at its last activity, never earlier than a set it already contains.
         await using (NpgsqlCommand closeCmd = new("""
@@ -47,16 +45,13 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
             closeCmd.Parameters.AddWithValue(startedAt.ToUniversalTime());
             await closeCmd.ExecuteNonQueryAsync(ct);
         }
-
         await using NpgsqlCommand cmd = new("""
             INSERT INTO workout_session (account_id, session_period, gym_id, status, last_heartbeat_at)
             VALUES ($1, tstzrange($2, NULL, '[)'), $3, 'active', GREATEST($2, now()));
             """, conn, tx);
-
         cmd.Parameters.AddWithValue(accountId);
         cmd.Parameters.AddWithValue(startedAt.ToUniversalTime());
         cmd.Parameters.AddWithValue((object?)gymId ?? DBNull.Value);
-
         await cmd.ExecuteNonQueryAsync(ct);
         await tx.CommitAsync(ct);
     }
@@ -69,11 +64,9 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
             SET last_heartbeat_at = $3
             WHERE account_id = $1 AND lower(session_period) = $2 AND status = 'active';
             """, conn);
-
         cmd.Parameters.AddWithValue(accountId);
         cmd.Parameters.AddWithValue(startedAt.ToUniversalTime());
         cmd.Parameters.AddWithValue(heartbeatAt.ToUniversalTime());
-
         return await cmd.ExecuteNonQueryAsync(ct) > 0;
     }
 
@@ -88,12 +81,10 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
                 summary = $4::jsonb
             WHERE account_id = $1 AND lower(session_period) = $2 AND status = 'active';
             """, conn);
-
         cmd.Parameters.AddWithValue(accountId);
         cmd.Parameters.AddWithValue(startedAt.ToUniversalTime());
         cmd.Parameters.AddWithValue(endedAt.ToUniversalTime());
         cmd.Parameters.AddWithValue(summaryJson);
-
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
@@ -101,7 +92,6 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
     {
         await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
         await using NpgsqlTransaction tx = await conn.BeginTransactionAsync(ct);
-
         // A retry after a lost reply may find the set already stored, always together with its reps.
         await using (NpgsqlCommand existsCmd = new("""
             SELECT EXISTS (SELECT 1 FROM exercise_set WHERE account_id = $1 AND set_period = tstzrange($2, $3, '[)'));
@@ -115,7 +105,6 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
                 return;
             }
         }
-
         // After a long database outage the sweeper may have closed this session before its sets arrived, so reopen it.
         // The heartbeat moves with the set, so a later sweep can never cut the session short of it.
         await using (NpgsqlCommand sessionCmd = new("""
@@ -131,7 +120,6 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
             sessionCmd.Parameters.AddWithValue(set.SetEnd.ToUniversalTime());
             await sessionCmd.ExecuteNonQueryAsync(ct);
         }
-
         await using (NpgsqlCommand setCmd = new("""
             INSERT INTO exercise_set (
               account_id, set_period, exercise_id, weight_kg, target_reps, rpe, camera_count, metrics_summary
@@ -148,10 +136,8 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
             setCmd.Parameters.AddWithValue((object?)set.Rpe ?? DBNull.Value);
             setCmd.Parameters.AddWithValue(set.CameraCount);
             setCmd.Parameters.AddWithValue(set.MetricsSummaryJson);
-
             await setCmd.ExecuteNonQueryAsync(ct);
         }
-
         foreach (CompletedRepPayload rep in set.Reps)
         {
             await using NpgsqlCommand repCmd = new("""
@@ -161,7 +147,6 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
                 )
                 VALUES ($1, tstzrange($2, $3, '[)'), $4, $5, $6, $7, $8, $9, $10::jsonb);
                 """, conn, tx);
-
             repCmd.Parameters.AddWithValue(set.AccountId);
             repCmd.Parameters.AddWithValue(rep.RepStart.ToUniversalTime());
             repCmd.Parameters.AddWithValue(rep.RepEnd.ToUniversalTime());
@@ -172,10 +157,8 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
             repCmd.Parameters.AddWithValue((object?)rep.MaxAngle ?? DBNull.Value);
             repCmd.Parameters.AddWithValue((object?)rep.AvgConfidence ?? DBNull.Value);
             repCmd.Parameters.AddWithValue(rep.FormFlagsJson);
-
             await repCmd.ExecuteNonQueryAsync(ct);
         }
-
         await tx.CommitAsync(ct);
     }
 
@@ -183,7 +166,6 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
     {
         await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
         DateTimeOffset cutoff = DateTimeOffset.UtcNow - idleThreshold;
-
         await using NpgsqlCommand cmd = new("""
             UPDATE workout_session
             SET session_period = tstzrange(
@@ -193,7 +175,6 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
                 status = 'abandoned'
             WHERE status = 'active' AND last_heartbeat_at < $1;
             """, conn);
-
         cmd.Parameters.AddWithValue(cutoff.ToUniversalTime());
         return await cmd.ExecuteNonQueryAsync(ct);
     }

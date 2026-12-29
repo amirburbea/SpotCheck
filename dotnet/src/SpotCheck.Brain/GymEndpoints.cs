@@ -22,13 +22,11 @@ public sealed class OidcRequestAccountResolver(
         {
             return null;
         }
-
         string token = authHeader["Bearer ".Length..].Trim();
         if (string.IsNullOrEmpty(token))
         {
             return null;
         }
-
         return await oidcValidator.ValidateBearerTokenAsync(token, ct);
     }
 }
@@ -53,7 +51,6 @@ public static class GymEndpoints
     public static IEndpointRouteBuilder MapGymEndpoints(this IEndpointRouteBuilder app)
     {
         RouteGroupBuilder group = app.MapGroup("/api/gyms");
-
         group.MapGet("/", async (HttpContext ctx, IRequestAccountResolver auth, IAccountRepository accounts, IGymRepository gyms, CancellationToken ct) =>
         {
             (AccountRecord? caller, IResult? error) = await AccountEndpoints.ResolveEnrolledAccountAsync(ctx, auth, accounts, ct);
@@ -61,10 +58,8 @@ public static class GymEndpoints
             {
                 return error!;
             }
-
             return Results.Ok(await gyms.ListVisibleGymsAsync(caller.AccountId, ct));
         });
-
         group.MapGet("/match", async (
             HttpContext ctx,
             IRequestAccountResolver auth,
@@ -80,11 +75,9 @@ public static class GymEndpoints
             {
                 return error!;
             }
-
             GymRecord? match = await gyms.FindBestMatchAsync(caller.AccountId, wifiSsid, lat, lon, ct);
             return match is null ? Results.NotFound() : Results.Ok(match);
         });
-
         group.MapPost("/", async (
             HttpContext ctx,
             CreateGymBody body,
@@ -98,14 +91,11 @@ public static class GymEndpoints
             {
                 return error!;
             }
-
             GymRecord created = await gyms.CreateGymAsync(
                 caller.AccountId, body.Name, body.Visibility, body.WifiSsid,
                 body.Latitude, body.Longitude, body.GeofenceRadiusMeters, body.Notes, ct);
-
             return Results.Created($"/api/gyms/{created.GymId}", created);
         });
-
         group.MapPatch("/{gymId:guid}/location", async (
             Guid gymId,
             PinLocationBody body,
@@ -120,11 +110,9 @@ public static class GymEndpoints
             {
                 return error!;
             }
-
             bool updated = await gyms.PinGymLocationAsync(gymId, caller.AccountId, body.Latitude, body.Longitude, body.GeofenceRadiusMeters, ct);
             return updated ? Results.NoContent() : Results.NotFound();
         });
-
         group.MapDelete("/{gymId:guid}", async (
             Guid gymId,
             HttpContext ctx,
@@ -138,11 +126,9 @@ public static class GymEndpoints
             {
                 return error!;
             }
-
             bool archived = await gyms.ArchiveGymAsync(gymId, caller.AccountId, ct);
             return archived ? Results.NoContent() : Results.NotFound();
         });
-
         group.MapGet("/{gymId:guid}/equipment", async (
             Guid gymId,
             HttpContext ctx,
@@ -156,10 +142,8 @@ public static class GymEndpoints
             {
                 return error!;
             }
-
             return Results.Ok(await gyms.ListEquipmentAsync(gymId, caller.AccountId, ct));
         });
-
         group.MapPost("/{gymId:guid}/equipment", async (
             Guid gymId,
             AddEquipmentBody body,
@@ -174,12 +158,10 @@ public static class GymEndpoints
             {
                 return error!;
             }
-
             GymEquipmentRecord? item = await gyms.AddEquipmentAsync(
                 gymId, body.EquipmentType, body.Label, body.Quantity, caller.AccountId, body.Notes, ct);
             return item is null ? Results.NotFound() : Results.Created($"/api/gyms/{gymId}/equipment/{item.EquipmentId}", item);
         });
-
         group.MapPut("/{gymId:guid}/equipment/{equipmentId:guid}", async (
             Guid equipmentId,
             AddEquipmentBody body,
@@ -194,12 +176,10 @@ public static class GymEndpoints
             {
                 return error!;
             }
-
             GymEquipmentRecord? updated = await gyms.UpdateEquipmentAsync(
                 equipmentId, body.EquipmentType, body.Label, body.Quantity, caller.AccountId, body.Notes, ct);
             return updated is null ? Results.NotFound() : Results.Ok(updated);
         });
-
         group.MapPatch("/{gymId:guid}/equipment/{equipmentId:guid}/status", async (
             Guid equipmentId,
             UpdateEquipmentStatusBody body,
@@ -214,11 +194,9 @@ public static class GymEndpoints
             {
                 return error!;
             }
-
             bool updated = await gyms.UpdateEquipmentStatusAsync(equipmentId, body.Status, caller.AccountId, body.Notes, ct);
             return updated ? Results.NoContent() : Results.NotFound();
         });
-
         group.MapDelete("/{gymId:guid}/equipment/{equipmentId:guid}", async (
             Guid equipmentId,
             HttpContext ctx,
@@ -232,11 +210,9 @@ public static class GymEndpoints
             {
                 return error!;
             }
-
             bool deleted = await gyms.DeleteEquipmentAsync(equipmentId, caller.AccountId, ct);
             return deleted ? Results.NoContent() : Results.NotFound();
         });
-
         return app;
     }
 }

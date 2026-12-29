@@ -9,7 +9,6 @@ public static class MauiProgram
     {
         MauiAppBuilder builder = MauiApp.CreateBuilder();
         builder.UseMauiApp<App>().ConfigureFonts(fonts => fonts.AddFont("montserrat.ttf", "Montserrat"));
-
         // One of each for the whole app, so nothing restarts when Android rebuilds the screen.
         builder.Services
             .AddSingleton(TimeProvider.System)

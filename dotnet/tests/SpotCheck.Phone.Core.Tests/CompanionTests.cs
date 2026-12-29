@@ -34,11 +34,9 @@ public sealed class CompanionTests
     {
         this._link.Ask(InSet);
         Assert.True(this._camera.IsOn);
-
         this._link.Ask(SensorControl.Resting);
         Assert.True(this._camera.IsOn);
         Assert.False(this._camera.WantsFrame!(1_000));
-
         this._time.Advance(CompanionSession.CameraLinger);
         Assert.False(this._camera.IsOn);
         Assert.True(this._camera.IsLoaded);
@@ -52,7 +50,6 @@ public sealed class CompanionTests
         this._time.Advance(TimeSpan.FromSeconds(3));
         this._link.Ask(InSet);
         this._time.Advance(TimeSpan.FromMinutes(2));
-
         Assert.True(this._camera.IsOn);
         Assert.Equal(1, this._camera.TimesTurnedOn);
     }
@@ -72,7 +69,6 @@ public sealed class CompanionTests
         this._link.Become(LinkState.ReadyToPair);
         this._time.Advance(CompanionSession.LostLinkGrace - TimeSpan.FromSeconds(1));
         Assert.True(this._camera.IsOn);
-
         this._link.Become(LinkState.Connected);
         this._link.Ask(InSet);
         this._time.Advance(CompanionSession.LostLinkGrace);
@@ -122,12 +118,10 @@ public sealed class CompanionTests
     {
         this._camera.See(FrameSeeing(11, 23, 25, 27));
         Assert.Empty(this._link.Sent);
-
         this._link.Ask(InSet);
         this._camera.See(FrameSeeing(11, 23, 25, 27));
         this._camera.See(null);
         Assert.Single(this._link.Sent);
-
         this._link.Ask(SensorControl.Resting);
         this._camera.See(FrameSeeing(11, 23, 25, 27));
         Assert.Single(this._link.Sent);
@@ -140,19 +134,16 @@ public sealed class CompanionTests
         CompanionViewModel screen = new(this._session, new FakeBattery());
         Assert.Equal("Bluetooth: Connected", screen.LinkText);
         Assert.Equal("Camera: Off until the next set", screen.CameraText);
-
         this._link.Ask(InSet);
         for (int i = 0; i <= 15; i++)
         {
             this._camera.See(FrameSeeing(11, 23, 25, 27));
             this._time.Advance(TimeSpan.FromMilliseconds(67));
         }
-
         this._camera.See(FrameSeeing(11, 12));
         Assert.Equal("Camera: On · 15 fps", screen.CameraText);
         Assert.Equal("Tracking: Step back, need shoulders to ankles", screen.TrackingText);
         Assert.Equal("Upload: 4.5 KB/s", screen.UploadText);
-
         this._link.Ask(SensorControl.Resting);
         Assert.Equal("Camera: Turning off soon", screen.CameraText);
         Assert.Equal("Tracking: Standby", screen.TrackingText);

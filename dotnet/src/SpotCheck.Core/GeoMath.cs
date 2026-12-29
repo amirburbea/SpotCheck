@@ -13,7 +13,6 @@ public static class GeoMath
         double dLon = DegreesToRadians(lon2 - lon1);
         double rLat1 = DegreesToRadians(lat1);
         double rLat2 = DegreesToRadians(lat2);
-
         double sinLat = Math.Sin(dLat * 0.5);
         double sinLon = Math.Sin(dLon * 0.5);
         double a = (sinLat * sinLat) + Math.Cos(rLat1) * Math.Cos(rLat2) * (sinLon * sinLon);

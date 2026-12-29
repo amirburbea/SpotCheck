@@ -38,7 +38,6 @@ public sealed class Slice1Tests
             {
                 return candidate;
             }
-
             dir = dir.Parent;
         }
         throw new FileNotFoundException($"Could not locate '{relativePath}' above '{AppContext.BaseDirectory}'.");
@@ -52,14 +51,12 @@ public sealed class Slice1Tests
                 Y: (i / 33f),
                 Visibility: 0.8f))
             .ToArray();
-
         Vector3[] world = Enumerable.Range(0, PoseFrame.LandmarkCount)
             .Select(i => new Vector3(
                 (i - 16) * 0.05f,
                 -0.4f + (i * 0.02f),
                 0.15f))
             .ToArray();
-
         return new PoseFrame
         {
             CameraSlot = 1,
@@ -78,14 +75,11 @@ public sealed class Slice1Tests
     {
         string goldenPath = FindRepoFile(Path.Combine("tests", "fixtures", "pose_frame_golden.bin"));
         byte[] expected = File.ReadAllBytes(goldenPath);
-
         PoseFrame frame = CreateCanonicalGoldenFrame();
         byte[] actual = new byte[PoseFrame.FrameSizeWithWorld];
         int written = PoseFrame.EncodeFrame(frame, actual);
-
         Assert.Equal(PoseFrame.FrameSizeWithWorld, written);
         Assert.Equal(expected, actual);
-
         PoseFrame decoded = PoseFrame.DecodeBody(actual.AsSpan(1));
         Assert.Equal((byte)1, decoded.CameraSlot);
         Assert.Equal(1001u, decoded.FrameSeq);
@@ -109,7 +103,6 @@ public sealed class Slice1Tests
             {
                 completed = res.CompletedRep;
             }
-
             allCues.AddRange(res.Cues);
         }
 
@@ -119,7 +112,6 @@ public sealed class Slice1Tests
             Push(t, a);
             t += 150;
         }
-
         Assert.NotNull(completed);
         Assert.Equal(1, completed!.RepNumber);
         Assert.Empty(completed.FormFlags);
@@ -142,7 +134,6 @@ public sealed class Slice1Tests
             {
                 completed = res.CompletedRep;
             }
-
             allCues.AddRange(res.Cues);
         }
 
@@ -153,7 +144,6 @@ public sealed class Slice1Tests
             Push(t, a);
             t += 150;
         }
-
         Assert.NotNull(completed);
         Assert.Contains("shallow_depth", completed!.FormFlags);
         Assert.Contains(allCues, c => c.RuleId == "shallow_depth" && c.AudioFocus == RuleAudioFocus.Duck);
@@ -163,7 +153,6 @@ public sealed class Slice1Tests
     public void LateralOffset_IsSignedMedial_OnlyFlagsKneesInNotKneesOut()
     {
         ExerciseDefinition squat = LoadBackSquat();
-
         // Knees collapsed inward (valgus) by 8 cm: left hip at +0.15, left knee at +0.07; right hip at -0.15, right knee at -0.07
         Vector3[] kneesIn = new Vector3[PoseFrame.LandmarkCount];
         kneesIn[PoseLandmarks.LeftHip] = new Vector3(0.15f, -0.5f, 0f);
@@ -172,15 +161,12 @@ public sealed class Slice1Tests
         kneesIn[PoseLandmarks.RightKnee] = new Vector3(-0.07f, 0f, 0f);
         kneesIn[PoseLandmarks.LeftAnkle] = new Vector3(0.15f, 0.5f, 0f);
         kneesIn[PoseLandmarks.RightAnkle] = new Vector3(-0.15f, 0.5f, 0f);
-
         Dictionary<string, float> inMetrics = ExerciseMetricEvaluator.Evaluate(squat, kneesIn);
         Assert.InRange(inMetrics["kneeValgus"], 0.075f, 0.085f);
-
         // Knees pushed outward (external rotation) by 8 cm: left knee at +0.23, right knee at -0.23
         Vector3[] kneesOut = (Vector3[])kneesIn.Clone();
         kneesOut[PoseLandmarks.LeftKnee] = new Vector3(0.23f, 0f, 0f);
         kneesOut[PoseLandmarks.RightKnee] = new Vector3(-0.23f, 0f, 0f);
-
         Dictionary<string, float> outMetrics = ExerciseMetricEvaluator.Evaluate(squat, kneesOut);
         Assert.InRange(outMetrics["kneeValgus"], -0.085f, -0.075f);
     }
@@ -189,19 +175,16 @@ public sealed class Slice1Tests
     public void CameraFusion_AppliesHysteresis_AndFailsOverOnOcclusion()
     {
         CameraFusion fusion = new(switchHysteresisFrames: 3, switchMargin: 0.1f, minUsableConfidence: 0.35f);
-
         // Lock onto camera 0
         CameraSelectionResult r0 = fusion.SelectActiveCamera(new Dictionary<byte, float> { [0] = 0.75f, [1] = 0.70f });
         Assert.Equal((byte)0, r0.ActiveCameraSlot);
         Assert.True(r0.SwitchedCamera);
-
         // Camera 1 beats camera 0 by > margin, but needs 3 consecutive frames
         Assert.Equal((byte)0, fusion.SelectActiveCamera(new Dictionary<byte, float> { [0] = 0.70f, [1] = 0.90f }).ActiveCameraSlot);
         Assert.Equal((byte)0, fusion.SelectActiveCamera(new Dictionary<byte, float> { [0] = 0.70f, [1] = 0.90f }).ActiveCameraSlot);
         CameraSelectionResult switched = fusion.SelectActiveCamera(new Dictionary<byte, float> { [0] = 0.70f, [1] = 0.90f });
         Assert.Equal((byte)1, switched.ActiveCameraSlot);
         Assert.True(switched.SwitchedCamera);
-
         // Camera 1 suddenly drops out of frame -> immediate failover to camera 0
         CameraSelectionResult failover = fusion.SelectActiveCamera(new Dictionary<byte, float> { [0] = 0.65f, [1] = 0.10f });
         Assert.Equal((byte)0, failover.ActiveCameraSlot);
@@ -214,7 +197,6 @@ public sealed class Slice1Tests
         CameraFusion fusion = new();
         PoseFrame locked = CreateCanonicalGoldenFrame();
         float cleanScore = fusion.ScoreFrame(locked, SquatJoints);
-
         PoseFrame unlocked = new()
         {
             CameraSlot = 0,
@@ -225,7 +207,6 @@ public sealed class Slice1Tests
             WorldLandmarks = locked.WorldLandmarks,
         };
         Assert.Equal(0f, fusion.ScoreFrame(unlocked, SquatJoints));
-
         PoseFrame clipped = new()
         {
             CameraSlot = 0,

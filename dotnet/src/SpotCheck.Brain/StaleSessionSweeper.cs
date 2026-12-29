@@ -17,7 +17,6 @@ public sealed class StaleSessionSweeper(
     {
         // Sweep once on startup for any sessions left open across a server restart.
         await this.RunSweepSafeAsync(stoppingToken);
-
         using PeriodicTimer timer = new(SweepInterval);
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {

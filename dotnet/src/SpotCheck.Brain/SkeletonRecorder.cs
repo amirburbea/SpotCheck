@@ -52,7 +52,6 @@ public sealed class JsonlSkeletonRecorder : ISkeletonRecorder
         {
             return;
         }
-
         object payload = new
         {
             type = "session_registered",
@@ -77,7 +76,6 @@ public sealed class JsonlSkeletonRecorder : ISkeletonRecorder
         {
             return;
         }
-
         object payload = new
         {
             type = "set_started",
@@ -96,7 +94,6 @@ public sealed class JsonlSkeletonRecorder : ISkeletonRecorder
         {
             return;
         }
-
         object payload = new
         {
             type = "pose_frame",
@@ -116,7 +113,6 @@ public sealed class JsonlSkeletonRecorder : ISkeletonRecorder
         {
             return;
         }
-
         object payload = new
         {
             type = "set_ended",
@@ -133,7 +129,6 @@ public sealed class JsonlSkeletonRecorder : ISkeletonRecorder
         {
             return;
         }
-
         object payload = new
         {
             type = "session_ended",
@@ -141,7 +136,6 @@ public sealed class JsonlSkeletonRecorder : ISkeletonRecorder
             sessionId = sessionId.ToString("D"),
         };
         this.WriteLine(sessionId, payload, flush: true);
-
         if (this._sinks.TryRemove(sessionId, out SessionFileSink? sink))
         {
             sink.Dispose();

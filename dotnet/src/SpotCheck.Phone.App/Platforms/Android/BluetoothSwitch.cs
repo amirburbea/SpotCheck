@@ -7,8 +7,7 @@ namespace SpotCheck.Phone.App;
 internal sealed class BluetoothSwitch(Action<bool> onChange) : BroadcastReceiver
 {
     /// <summary>These messages come from another app, so this must be exported. Only the system can send them.</summary>
-    public void Listen(Context context) =>
-        context.RegisterReceiver(this, new IntentFilter(BluetoothAdapter.ActionStateChanged), ReceiverFlags.Exported);
+    public void Listen(Context context) => context.RegisterReceiver(this, new(BluetoothAdapter.ActionStateChanged), ReceiverFlags.Exported);
 
     public override void OnReceive(Context? context, Intent? intent)
     {

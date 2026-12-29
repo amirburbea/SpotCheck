@@ -31,15 +31,12 @@ public sealed class AudioCueChunk
         {
             throw new ArgumentException($"Destination buffer must be at least {totalSize} bytes.", nameof(destination));
         }
-
         destination[0] = (byte)MessageType.AudioCueChunk;
         Span<byte> body = destination[1..];
-
         BinaryPrimitives.WriteUInt32LittleEndian(body[0..4], chunk.CueId);
         BinaryPrimitives.WriteUInt16LittleEndian(body[4..6], chunk.ChunkIndex);
         body[6] = (byte)chunk.Flags;
         chunk.OpusPayload.CopyTo(body[HeaderSize..]);
-
         return totalSize;
     }
 
@@ -49,13 +46,11 @@ public sealed class AudioCueChunk
         {
             throw new FormatException($"AudioCueChunk body too short: {body.Length} bytes.");
         }
-
         uint cueId = BinaryPrimitives.ReadUInt32LittleEndian(body[0..4]);
         ushort chunkIndex = BinaryPrimitives.ReadUInt16LittleEndian(body[4..6]);
         AudioCueChunkFlags flags = (AudioCueChunkFlags)body[6];
         byte[] payload = body[HeaderSize..].ToArray();
-
-        return new AudioCueChunk
+        return new()
         {
             CueId = cueId,
             ChunkIndex = chunkIndex,

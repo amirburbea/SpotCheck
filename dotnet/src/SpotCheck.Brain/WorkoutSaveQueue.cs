@@ -62,19 +62,16 @@ public sealed class WorkoutSaveQueue(ILogger? logger = null)
             {
                 this._pendingSets++;
             }
-
             if (!this._running)
             {
                 this._running = true;
                 _ = Task.Run(this.DrainAsync);
             }
         }
-
         if (set is not null)
         {
             this.StatusChanged?.Invoke();
         }
-
         return item.Settled.Task;
     }
 
@@ -91,7 +88,6 @@ public sealed class WorkoutSaveQueue(ILogger? logger = null)
                     return;
                 }
             }
-
             bool saved = await this.SaveWithRetryAsync(item);
             lock (this._gate)
             {
@@ -102,7 +98,6 @@ public sealed class WorkoutSaveQueue(ILogger? logger = null)
                     this._failedSets += saved ? 0 : 1;
                 }
             }
-
             item.Settled.SetResult(saved);
             if (item.Set is not null)
             {
@@ -133,7 +128,6 @@ public sealed class WorkoutSaveQueue(ILogger? logger = null)
                     item.Description, item.Set is null ? null : JsonSerializer.Serialize(item.Set));
                 return false;
             }
-
             await Task.Delay(delay);
             delay = delay * 2 < MaxRetryDelay ? delay * 2 : MaxRetryDelay;
         }

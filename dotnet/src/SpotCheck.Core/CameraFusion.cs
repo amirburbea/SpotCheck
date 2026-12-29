@@ -33,15 +33,12 @@ public sealed class CameraFusion(
         {
             return 0f;
         }
-
         float visSum = 0f;
         int edgePenalties = 0;
-
         for (int i = 0; i < requiredJointIndices.Count; i++)
         {
             ImageLandmark lm = frame.ImageLandmarks[requiredJointIndices[i]];
             visSum += lm.Visibility;
-
             bool nearEdge = lm.X < edgeMargin || lm.X > 1f - edgeMargin ||
                             lm.Y < edgeMargin || lm.Y > 1f - edgeMargin;
             if (nearEdge)
@@ -49,25 +46,20 @@ public sealed class CameraFusion(
                 edgePenalties++;
             }
         }
-
         float avgVis = requiredJointIndices.Count > 0 ? visSum / requiredJointIndices.Count : 0f;
         float score = avgVis * Math.Clamp(frame.TargetScore, 0f, 1f);
-
         if (edgePenalties > 0)
         {
             score *= MathF.Max(0.25f, 1f - (edgePenalties * 0.15f));
         }
-
         if (frame.Flags.HasFlag(PoseFrameFlags.EdgeClipped))
         {
             score *= 0.6f;
         }
-
         if (frame.Flags.HasFlag(PoseFrameFlags.MultiPerson))
         {
             score *= 0.9f;
         }
-
         return Math.Clamp(score, 0f, 1f);
     }
 
@@ -76,7 +68,6 @@ public sealed class CameraFusion(
     {
         byte? bestSlot = null;
         float bestScore = 0f;
-
         foreach ((byte slot, float score) in candidateScores)
         {
             if (score > bestScore)
@@ -85,7 +76,6 @@ public sealed class CameraFusion(
                 bestSlot = slot;
             }
         }
-
         if (bestSlot is null || bestScore < minUsableConfidence)
         {
             this._activeSlot = null;
@@ -93,7 +83,6 @@ public sealed class CameraFusion(
             this._challengerStreak = 0;
             return new CameraSelectionResult(null, 0f, false);
         }
-
         if (this._activeSlot is null)
         {
             this._activeSlot = bestSlot;
@@ -101,7 +90,6 @@ public sealed class CameraFusion(
             this._challengerStreak = 0;
             return new CameraSelectionResult(bestSlot, bestScore, true);
         }
-
         float activeScore = candidateScores.TryGetValue(this._activeSlot.Value, out float s) ? s : 0f;
         if (activeScore < minUsableConfidence)
         {
@@ -111,14 +99,12 @@ public sealed class CameraFusion(
             this._challengerStreak = 0;
             return new CameraSelectionResult(bestSlot, bestScore, true);
         }
-
         if (bestSlot == this._activeSlot || bestScore < activeScore + switchMargin)
         {
             this._challengerSlot = null;
             this._challengerStreak = 0;
             return new CameraSelectionResult(this._activeSlot, activeScore, false);
         }
-
         if (this._challengerSlot == bestSlot)
         {
             this._challengerStreak++;
@@ -128,7 +114,6 @@ public sealed class CameraFusion(
             this._challengerSlot = bestSlot;
             this._challengerStreak = 1;
         }
-
         if (this._challengerStreak >= this._switchHysteresisFrames)
         {
             this._activeSlot = bestSlot;
@@ -136,7 +121,6 @@ public sealed class CameraFusion(
             this._challengerStreak = 0;
             return new CameraSelectionResult(bestSlot, bestScore, true);
         }
-
         return new CameraSelectionResult(this._activeSlot, activeScore, false);
     }
 }

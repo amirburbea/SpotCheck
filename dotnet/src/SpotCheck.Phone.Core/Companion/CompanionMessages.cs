@@ -40,7 +40,6 @@ public static class CompanionService
         {
             return null;
         }
-
         byte[] pong = new byte[PongBytes];
         ping[..PingBytes].CopyTo(pong);
         BinaryPrimitives.WriteInt64LittleEndian(pong.AsSpan(PingBytes), companionClockMs);

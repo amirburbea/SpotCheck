@@ -4,6 +4,7 @@ using Android.Bluetooth.LE;
 using Android.Content;
 using Android.OS;
 using Android.Util;
+using Java.Lang;
 using Java.Util;
 using SpotCheck.Phone.Core.Companion;
 using SpotCheck.Protocol;
@@ -30,8 +31,8 @@ internal sealed class AndroidCompanionLink : ICompanionLink
     private readonly Lock _gate = new();
     private readonly ServerEvents _serverEvents;
     private readonly AdvertiseEvents _advertiseEvents;
-    private readonly Java.Lang.Runnable _retry;
-    private readonly Java.Lang.Runnable _watchdog;
+    private readonly Runnable _retry;
+    private readonly Runnable _watchdog;
     private readonly byte[] _frameBytes = new byte[PoseFrame.FrameSizeWithWorld];
     private BluetoothGattServer? _server;
     private BluetoothLeAdvertiser? _advertiser;
@@ -47,10 +48,10 @@ internal sealed class AndroidCompanionLink : ICompanionLink
     public AndroidCompanionLink()
     {
         this._bluetooth = (BluetoothManager)this._context.GetSystemService(Context.BluetoothService)!;
-        this._serverEvents = new ServerEvents(this);
-        this._advertiseEvents = new AdvertiseEvents(this);
-        this._retry = new Java.Lang.Runnable(this.Retry);
-        this._watchdog = new Java.Lang.Runnable(this.CheckMainPhoneIsThere);
+        this._serverEvents = new(this);
+        this._advertiseEvents = new(this);
+        this._retry = new Runnable(this.Retry);
+        this._watchdog = new Runnable(this.CheckMainPhoneIsThere);
         new BluetoothSwitch(this.OnBluetoothSwitched).Listen(this._context);
     }
 
@@ -67,7 +68,6 @@ internal sealed class AndroidCompanionLink : ICompanionLink
             this._isWanted = true;
             this.OpenServer();
         }
-
         this.Changed?.Invoke();
     }
 
@@ -79,7 +79,6 @@ internal sealed class AndroidCompanionLink : ICompanionLink
             this.CloseServer();
             this.State = LinkState.Starting;
         }
-
         this.Changed?.Invoke();
     }
 
@@ -92,13 +91,11 @@ internal sealed class AndroidCompanionLink : ICompanionLink
             {
                 return false;
             }
-
             int size = PoseFrame.EncodeFrame(frame, this._frameBytes);
             if (server.NotifyCharacteristicChanged(mainPhone, poses, false, this._frameBytes[..size]) != (int)CurrentBluetoothStatusCodes.Success)
             {
                 return false;
             }
-
             this._rateBytes += size;
             long now = SystemClock.ElapsedRealtime(), elapsed = now - this._rateStartMs;
             if (elapsed >= 1_000)
@@ -109,12 +106,10 @@ internal sealed class AndroidCompanionLink : ICompanionLink
                 hasNewRate = true;
             }
         }
-
         if (hasNewRate)
         {
             this.Changed?.Invoke();
         }
-
         return true;
     }
 
@@ -126,7 +121,6 @@ internal sealed class AndroidCompanionLink : ICompanionLink
             {
                 return;
             }
-
             this.CloseServer();
             this.State = LinkState.BluetoothOff;
             if (isOn)
@@ -134,7 +128,6 @@ internal sealed class AndroidCompanionLink : ICompanionLink
                 this.OpenServer();
             }
         }
-
         this.Changed?.Invoke();
     }
 
@@ -144,13 +137,11 @@ internal sealed class AndroidCompanionLink : ICompanionLink
         {
             return;
         }
-
         if (this._bluetooth.Adapter?.IsEnabled != true)
         {
             this.State = LinkState.BluetoothOff;
             return;
         }
-
         this.State = LinkState.Starting;
         this._server = this._bluetooth.OpenGattServer(this._context, this._serverEvents);
         if (this._server is null)
@@ -158,7 +149,6 @@ internal sealed class AndroidCompanionLink : ICompanionLink
             this.RetryLater();
             return;
         }
-
         this._poses = new BluetoothGattCharacteristic(PoseFrameId, GattProperty.Notify, 0);
         this._poses.AddDescriptor(NotifySwitch());
         this._clock = new BluetoothGattCharacteristic(ClockSyncId, GattProperty.Write | GattProperty.Notify, GattPermission.Write);
@@ -184,7 +174,6 @@ internal sealed class AndroidCompanionLink : ICompanionLink
         {
             this._server?.CancelConnection(mainPhone);
         }
-
         this._server?.Close();
         this._server = null;
         this.ForgetMainPhone();
@@ -227,7 +216,6 @@ internal sealed class AndroidCompanionLink : ICompanionLink
         {
             // Bluetooth is already off.
         }
-
         this._advertiser = null;
     }
 
@@ -240,7 +228,6 @@ internal sealed class AndroidCompanionLink : ICompanionLink
         {
             return Convert.FromHexString(known);
         }
-
         byte[] fresh = RandomNumberGenerator.GetBytes(CompanionService.CompanionIdBytes);
         saved.Edit()!.PutString("companion_id", Convert.ToHexString(fresh))!.PutLong("companion_id_at", now)!.Apply();
         return fresh;
@@ -262,11 +249,9 @@ internal sealed class AndroidCompanionLink : ICompanionLink
             {
                 return;
             }
-
             this.CloseServer();
             this.OpenServer();
         }
-
         this.Changed?.Invoke();
     }
 
@@ -278,7 +263,6 @@ internal sealed class AndroidCompanionLink : ICompanionLink
             {
                 return;
             }
-
             if (failure is null or AdvertiseFailure.AlreadyStarted)
             {
                 this.State = LinkState.ReadyToPair;
@@ -289,7 +273,6 @@ internal sealed class AndroidCompanionLink : ICompanionLink
                 this.RetryLater();
             }
         }
-
         this.Changed?.Invoke();
     }
 
@@ -301,7 +284,6 @@ internal sealed class AndroidCompanionLink : ICompanionLink
             {
                 return;
             }
-
             if (isConnected)
             {
                 Log.Info(Tag, "Main phone connected");
@@ -317,7 +299,6 @@ internal sealed class AndroidCompanionLink : ICompanionLink
                 this.BeFoundAgain();
             }
         }
-
         this.Changed?.Invoke();
     }
 
@@ -330,19 +311,16 @@ internal sealed class AndroidCompanionLink : ICompanionLink
             {
                 return;
             }
-
             long silenceMs = SystemClock.ElapsedRealtime() - this._lastHeardMs;
             if (silenceMs <= MainPhoneSilenceMs)
             {
                 this._timer.PostDelayed(this._watchdog, WatchdogCheckMs);
                 return;
             }
-
             Log.Warn(Tag, $"Main phone silent for {silenceMs} ms; letting go");
             this._server?.CancelConnection(mainPhone);
             this.BeFoundAgain();
         }
-
         this.Changed?.Invoke();
     }
 
@@ -374,13 +352,11 @@ internal sealed class AndroidCompanionLink : ICompanionLink
             {
                 control = SensorControl.Decode(value);
             }
-            else if (ClockSyncId.Equals(target) && this._clock is { } clock
-                && CompanionService.AnswerClockPing(value, this._lastHeardMs) is { } pong)
+            else if (ClockSyncId.Equals(target) && this._clock is { } clock && CompanionService.AnswerClockPing(value, this._lastHeardMs) is { } pong)
             {
                 this._server?.NotifyCharacteristicChanged(device, clock, false, pong);
             }
         }
-
         if (control is { } asked)
         {
             Log.Info(Tag, $"Main phone asks for {asked.Mode} at {asked.TargetFps} fps");
@@ -439,7 +415,6 @@ internal sealed class AndroidCompanionLink : ICompanionLink
             {
                 return;
             }
-
             link.OnWrite(device, characteristic?.Uuid, value ?? []);
             if (responseNeeded)
             {

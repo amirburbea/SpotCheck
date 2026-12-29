@@ -37,10 +37,8 @@ public sealed class ExerciseCatalog
         {
             return new ExerciseReloadResult(Volatile.Read(ref this._exercises).Count, errors);
         }
-
         Dictionary<string, ExerciseDefinition> current = Volatile.Read(ref this._exercises);
         Dictionary<string, ExerciseDefinition> next = [with(StringComparer.OrdinalIgnoreCase)];
-
         foreach (string file in Directory.EnumerateFiles(directoryPath, "*.json"))
         {
             try
@@ -65,13 +63,11 @@ public sealed class ExerciseCatalog
                 }
             }
         }
-
         // Only swap atomically if we didn't wipe out everything due to transient errors.
         if (next.Count > 0 || errors.Count == 0)
         {
             Volatile.Write(ref this._exercises, next);
         }
-
         return new ExerciseReloadResult(Volatile.Read(ref this._exercises).Count, errors);
     }
 
@@ -97,7 +93,6 @@ public sealed class ExerciseCatalog
                 Thread.Sleep(50);
             }
         }
-
         return File.ReadAllText(filePath);
     }
 }
@@ -111,7 +106,6 @@ public static class ExerciseMetricEvaluator
     {
         Dictionary<string, float> results = [with(StringComparer.OrdinalIgnoreCase)];
         Dictionary<string, (float Left, float Right)> perSideValues = [with(StringComparer.OrdinalIgnoreCase)];
-
         // Pass 1: geometric primitives
         foreach ((string name, MetricDefinition def) in exercise.Metrics)
         {
@@ -122,7 +116,6 @@ public static class ExerciseMetricEvaluator
                     (int l0, int r0) = PoseLandmarks.GetPair(def.Joints[0]);
                     (int l1, int r1) = PoseLandmarks.GetPair(def.Joints[1]);
                     (int l2, int r2) = PoseLandmarks.GetPair(def.Joints[2]);
-
                     float left = FormMath.Angle3Pt(worldLandmarks[l0], worldLandmarks[l1], worldLandmarks[l2]);
                     float right = FormMath.Angle3Pt(worldLandmarks[r0], worldLandmarks[r1], worldLandmarks[r2]);
                     perSideValues[name] = (left, right);
@@ -133,7 +126,6 @@ public static class ExerciseMetricEvaluator
                 {
                     (int l0, int r0) = PoseLandmarks.GetPair(def.Joints[0]);
                     (int l1, int r1) = PoseLandmarks.GetPair(def.Joints[1]);
-
                     float left = FormMath.AngleToVertical(worldLandmarks[l0], worldLandmarks[l1]);
                     float right = FormMath.AngleToVertical(worldLandmarks[r0], worldLandmarks[r1]);
                     perSideValues[name] = (left, right);
@@ -145,7 +137,6 @@ public static class ExerciseMetricEvaluator
                     (int l0, int r0) = PoseLandmarks.GetPair(def.Joints[0]);
                     (int l1, int r1) = PoseLandmarks.GetPair(def.Joints[1]);
                     (int l2, int r2) = PoseLandmarks.GetPair(def.Joints[2]);
-
                     // Signed medial (inward) deviation along the lifter's own hip/outer-joint lateral axis.
                     // Positive = collapsing inward toward midline (valgus); negative = tracking outward.
                     Vector3 hipSpan = worldLandmarks[l0] - worldLandmarks[r0];
@@ -156,11 +147,9 @@ public static class ExerciseMetricEvaluator
                         results[name] = 0f;
                         break;
                     }
-
                     Vector3 lateralAxis = hipSpan / spanLen; // points from right -> left
                     Vector3 leftMid = (worldLandmarks[l0] + worldLandmarks[l2]) * 0.5f;
                     Vector3 rightMid = (worldLandmarks[r0] + worldLandmarks[r2]) * 0.5f;
-
                     // Left side is +lateralAxis from midline, so inward = (leftMid - leftKnee) · lateralAxis.
                     // Right side is -lateralAxis from midline, so inward = (rightKnee - rightMid) · lateralAxis.
                     float left = Vector3.Dot(leftMid - worldLandmarks[l1], lateralAxis);
@@ -171,7 +160,6 @@ public static class ExerciseMetricEvaluator
                 }
             }
         }
-
         // Pass 2: derived metrics (e.g. symmetryDelta)
         foreach ((string name, MetricDefinition def) in exercise.Metrics)
         {
@@ -182,7 +170,6 @@ public static class ExerciseMetricEvaluator
                 results[name] = MathF.Abs(pair.Left - pair.Right);
             }
         }
-
         return results;
     }
 

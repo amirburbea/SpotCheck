@@ -53,7 +53,6 @@ public sealed class OpenAiCompatibleCoachClient(
         {
             return null;
         }
-
         string userPrompt =
             $"Completed set of {request.ExerciseId}: {request.CompletedReps} reps" +
             (request.WeightKg is not null ? $" at {request.WeightKg:0.#} kg" : "") +
@@ -63,7 +62,6 @@ public sealed class OpenAiCompatibleCoachClient(
             (request.FormFlags.Count > 0 ? $", form flags: {string.Join(", ", request.FormFlags)}" : ", clean form") +
             (request.RemainingSessionMinutes is not null ? $", {request.RemainingSessionMinutes} min left in session" : "") +
             ". Give a brief spoken debrief and suggested rest.";
-
         string? reply = await this.SendChatAsync(userPrompt, ct);
         return string.IsNullOrWhiteSpace(reply) ? null : new CoachDebriefResponse(reply.Trim());
     }
@@ -74,7 +72,6 @@ public sealed class OpenAiCompatibleCoachClient(
         {
             return null;
         }
-
         string userPrompt = $"Session context: {sessionContextJson}\nLifter asked: {transcript}";
         return await this.SendChatAsync(userPrompt, ct);
     }
@@ -86,14 +83,12 @@ public sealed class OpenAiCompatibleCoachClient(
         {
             using CancellationTokenSource timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(Math.Max(2, options.TimeoutSeconds)));
-
             string url = $"{options.BaseUrl.TrimEnd('/')}/chat/completions";
             using HttpRequestMessage req = new(HttpMethod.Post, url);
             if (!string.IsNullOrWhiteSpace(options.ApiKey))
             {
                 req.Headers.Authorization = new("Bearer", options.ApiKey);
             }
-
             req.Content = JsonContent.Create(new
             {
                 model = options.Model,
@@ -105,18 +100,15 @@ public sealed class OpenAiCompatibleCoachClient(
                     new { role = "user", content = userPrompt },
                 },
             });
-
             using HttpResponseMessage resp = await http.SendAsync(req, timeoutCts.Token);
             if (!resp.IsSuccessStatusCode)
             {
                 logger.LogWarning("LLM endpoint {Url} returned HTTP {Status}; falling back to deterministic cues.", url, (int)resp.StatusCode);
                 return null;
             }
-
             using JsonDocument doc = await JsonDocument.ParseAsync(
                 await resp.Content.ReadAsStreamAsync(timeoutCts.Token),
                 cancellationToken: timeoutCts.Token);
-
             if (doc.RootElement.TryGetProperty("choices", out JsonElement choices) &&
                 choices.GetArrayLength() > 0 &&
                 choices[0].TryGetProperty("message", out JsonElement msg) &&
@@ -124,7 +116,6 @@ public sealed class OpenAiCompatibleCoachClient(
             {
                 return content.GetString();
             }
-
             return null;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)

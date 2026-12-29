@@ -25,22 +25,18 @@ public sealed class ExerciseCatalogWatcher(
             logger.LogWarning("Exercises directory '{Dir}' does not exist; hot reload disabled.", directoryPath);
             return;
         }
-
         this._debounceTimer = new Timer(_ => this.PerformReload(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-
         this._watcher = new FileSystemWatcher(directoryPath, "*.json")
         {
             NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.CreationTime,
             IncludeSubdirectories = false,
             EnableRaisingEvents = true,
         };
-
         this._watcher.Changed += this.OnFileEvent;
         this._watcher.Created += this.OnFileEvent;
         this._watcher.Deleted += this.OnFileEvent;
         this._watcher.Renamed += this.OnRenamedEvent;
         this._watcher.Error += (_, e) => logger.LogWarning(e.GetException(), "FileSystemWatcher error on '{Dir}'.", directoryPath);
-
         logger.LogInformation("Watching '{Dir}' for exercise JSON changes (debounce {Ms} ms).", directoryPath, this._debounceDelay.TotalMilliseconds);
     }
 
@@ -81,7 +77,6 @@ public sealed class ExerciseCatalogWatcher(
             this._debounceTimer?.Dispose();
             this._debounceTimer = null;
         }
-
         if (this._watcher is not null)
         {
             this._watcher.EnableRaisingEvents = false;

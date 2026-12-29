@@ -28,13 +28,11 @@ public static class AccountEndpoints
         {
             return (null, Results.Unauthorized());
         }
-
         AccountRecord? existing = await accounts.FindByAccountIdAsync(caller.AccountId, ct);
         if (existing is not null)
         {
             return (existing, null);
         }
-
         // First user ever on a fresh hub automatically bootstraps as owner.
         AccountRecord? bootstrapped = await accounts.TryBootstrapOwnerAsync(
             caller.AccountId, caller.Subject, caller.DisplayName, ct);
@@ -42,7 +40,6 @@ public static class AccountEndpoints
         {
             return (bootstrapped, null);
         }
-
         return (null, Results.Json(
             new { code = "ACCESS_DENIED", message = "An invite code is required to join this SpotCheck hub." },
             statusCode: StatusCodes.Status403Forbidden));
@@ -51,7 +48,6 @@ public static class AccountEndpoints
     public static IEndpointRouteBuilder MapAccountEndpoints(this IEndpointRouteBuilder app)
     {
         RouteGroupBuilder group = app.MapGroup("/api/account");
-
         group.MapGet("/me", async (
             HttpContext ctx,
             IRequestAccountResolver auth,
@@ -63,16 +59,13 @@ public static class AccountEndpoints
             {
                 return Results.Unauthorized();
             }
-
             (AccountRecord? record, IResult? error) = await ResolveEnrolledAccountAsync(ctx, auth, accounts, ct);
             if (error is not null || record is null)
             {
                 return error!;
             }
-
             return Results.Ok(ToResponse(record, caller.DisplayName ?? caller.Subject));
         });
-
         group.MapPut("/me", async (
             HttpContext ctx,
             UpdateAccountProfileBody body,
@@ -85,29 +78,23 @@ public static class AccountEndpoints
             {
                 return Results.Unauthorized();
             }
-
             (AccountRecord? record, IResult? error) = await ResolveEnrolledAccountAsync(ctx, auth, accounts, ct);
             if (error is not null || record is null)
             {
                 return error!;
             }
-
             string? preferredName = string.IsNullOrWhiteSpace(body.PreferredName)
                 ? null
                 : body.PreferredName.Trim();
-
             string prefsJson = body.Preferences.ValueKind == JsonValueKind.Object
                 ? body.Preferences.GetRawText()
                 : "{}";
-
             AccountRecord? updated = await accounts.UpdatePreferencesAsync(
                 record.AccountId, preferredName, prefsJson, ct);
-
             return updated is null
                 ? Results.NotFound()
                 : Results.Ok(ToResponse(updated, caller.DisplayName ?? caller.Subject));
         });
-
         return app;
     }
 
@@ -116,13 +103,11 @@ public static class AccountEndpoints
         using JsonDocument doc = JsonDocument.Parse(
             string.IsNullOrWhiteSpace(record.PreferencesJson) ? "{}" : record.PreferencesJson);
         JsonElement prefsClone = doc.RootElement.Clone();
-
         string? preferredName =
             !string.IsNullOrWhiteSpace(record.DisplayName) &&
             !string.Equals(record.DisplayName, oidcIdentity, StringComparison.OrdinalIgnoreCase)
                 ? record.DisplayName
                 : null;
-
         return new AccountProfileResponse(
             record.AccountId,
             oidcIdentity,
