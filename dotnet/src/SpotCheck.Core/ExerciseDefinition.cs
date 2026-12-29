@@ -111,6 +111,10 @@ public sealed record RepCycleDefinition
     public RepDirection Direction { get; init; } = RepDirection.DescendingThenAscending;
     public float TopThreshold { get; init; }
     public float BottomThreshold { get; init; }
+
+    /// <summary>The rep starts with the lift, as in a pull-up, rather than with lowering the weight, as in a squat.</summary>
+    public bool ConcentricFirst { get; init; }
+
     public int DebounceFrames { get; init; } = 3;
     public int MinRepDurationMs { get; init; } = 800;
 }

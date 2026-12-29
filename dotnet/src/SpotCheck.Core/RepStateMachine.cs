@@ -57,7 +57,10 @@ public sealed class RepStateMachine(ExerciseDefinition exercise)
     private int _debounceCount;
     private int _repCount;
     private int _repStartMs;
-    private int _bottomReachedMs;
+
+    /// <summary>When the driver was at its extreme, which is where lowering turns into lifting or the other way round.</summary>
+    private int _turnedAtMs;
+
     private float _minAngle = float.MaxValue;
     private float _maxAngle = float.MinValue;
     private bool _bottomEvaluated;
@@ -100,6 +103,10 @@ public sealed class RepStateMachine(ExerciseDefinition exercise)
         bool isDescendingFirst = this._cycle.Direction == RepDirection.DescendingThenAscending;
         float startEdge = isDescendingFirst ? this._cycle.TopThreshold : this._cycle.BottomThreshold;
         float turnEdge = isDescendingFirst ? this._cycle.BottomThreshold : this._cycle.TopThreshold;
+        if (isDescendingFirst ? driverValue < this._minAngle : driverValue > this._maxAngle)
+        {
+            this._turnedAtMs = tsDeltaMs;
+        }
         this._minAngle = MathF.Min(this._minAngle, driverValue);
         this._maxAngle = MathF.Max(this._maxAngle, driverValue);
         switch (this._phase)
@@ -112,6 +119,7 @@ public sealed class RepStateMachine(ExerciseDefinition exercise)
                 {
                     this._phase = RepPhase.Descending;
                     this._repStartMs = tsDeltaMs;
+                    this._turnedAtMs = tsDeltaMs;
                     this._minAngle = driverValue;
                     this._maxAngle = driverValue;
                     this._bottomEvaluated = false;
@@ -127,7 +135,6 @@ public sealed class RepStateMachine(ExerciseDefinition exercise)
                 if (this.AdvanceDebounce(reachedBottom))
                 {
                     this._phase = RepPhase.Bottom;
-                    this._bottomReachedMs = tsDeltaMs;
                 }
                 break;
             case RepPhase.Bottom:
@@ -159,10 +166,12 @@ public sealed class RepStateMachine(ExerciseDefinition exercise)
                     if (durationMs >= this._cycle.MinRepDurationMs)
                     {
                         this._repCount++;
+                        int firstHalfMs = Math.Max(0, this._turnedAtMs - this._repStartMs);
+                        int secondHalfMs = Math.Max(0, tsDeltaMs - this._turnedAtMs);
                         completedRep = new RepCompletedEvent(
                             this._repCount,
-                            EccentricMs: Math.Max(0, this._bottomReachedMs - this._repStartMs),
-                            ConcentricMs: Math.Max(0, tsDeltaMs - this._bottomReachedMs),
+                            EccentricMs: this._cycle.ConcentricFirst ? secondHalfMs : firstHalfMs,
+                            ConcentricMs: this._cycle.ConcentricFirst ? firstHalfMs : secondHalfMs,
                             MinAngle: this._minAngle,
                             MaxAngle: this._maxAngle,
                             FormFlags: [.. this._currentRepFlags]);

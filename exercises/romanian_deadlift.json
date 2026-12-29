@@ -1,0 +1,66 @@
+{
+  "id": "romanian_deadlift",
+  "displayName": "Romanian Deadlift",
+  "trackingMode": "reps",
+  "movementPattern": "hinge",
+  "requiredEquipment": ["barbell"],
+  "substituteGroup": "posterior_chain_compound",
+  "requiredJoints": [
+    "left_shoulder",
+    "right_shoulder",
+    "left_hip",
+    "right_hip",
+    "left_knee",
+    "right_knee",
+    "left_ankle",
+    "right_ankle"
+  ],
+  "metrics": {
+    "hipAngle": {
+      "fn": "angle3pt",
+      "joints": ["shoulder", "hip", "knee"],
+      "side": "avg"
+    },
+    "kneeAngle": {
+      "fn": "angle3pt",
+      "joints": ["hip", "knee", "ankle"],
+      "side": "avg"
+    }
+  },
+  "repCycle": {
+    "driver": "hipAngle",
+    "direction": "descending_then_ascending",
+    "topThreshold": 145,
+    "bottomThreshold": 125,
+    "debounceFrames": 2,
+    "minRepDurationMs": 800
+  },
+  "formRules": [
+    {
+      "id": "shallow_hinge",
+      "metric": "hipAngle",
+      "phase": "bottom",
+      "preferredAngle": "side",
+      "condition": "gt",
+      "threshold": 110,
+      "severity": "warn",
+      "cueText": "Hinge a little deeper",
+      "audioFocus": "duck",
+      "highlightJoints": ["left_shoulder", "right_shoulder", "left_hip", "right_hip", "left_knee", "right_knee"],
+      "cooldownMs": 3000
+    },
+    {
+      "id": "squatting_the_hinge",
+      "metric": "kneeAngle",
+      "phase": "descending",
+      "preferredAngle": "side",
+      "condition": "lt",
+      "threshold": 120,
+      "severity": "warn",
+      "cueText": "Hips back, not down",
+      "audioFocus": "duck",
+      "highlightJoints": ["left_hip", "right_hip", "left_knee", "right_knee"],
+      "cooldownMs": 3000
+    }
+  ]
+}

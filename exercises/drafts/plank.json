@@ -1,0 +1,61 @@
+{
+  "id": "plank",
+  "displayName": "Forearm Plank",
+  "trackingMode": "duration",
+  "movementPattern": "core_brace",
+  "requiredEquipment": ["floor_mat"],
+  "substituteGroup": "core_anterior",
+  "requiredJoints": [
+    "left_shoulder",
+    "right_shoulder",
+    "left_hip",
+    "right_hip",
+    "left_knee",
+    "right_knee",
+    "left_ankle",
+    "right_ankle"
+  ],
+  "metrics": {
+    "torsoLean": {
+      "fn": "angleToVertical",
+      "joints": ["hip", "shoulder"],
+      "side": "avg"
+    }
+  },
+  "repCycle": {
+    "driver": "torsoLean",
+    "direction": "ascending_then_descending",
+    "topThreshold": 181,
+    "bottomThreshold": 70,
+    "debounceFrames": 5,
+    "minRepDurationMs": 1000
+  },
+  "formRules": [
+    {
+      "id": "hips_sagging",
+      "metric": "torsoLean",
+      "phase": "descending",
+      "preferredAngle": "side",
+      "condition": "lt",
+      "threshold": 66,
+      "severity": "warn",
+      "cueText": "Hips up a little",
+      "audioFocus": "duck",
+      "highlightJoints": ["left_hip", "right_hip"],
+      "cooldownMs": 6000
+    },
+    {
+      "id": "hips_too_high",
+      "metric": "torsoLean",
+      "phase": "descending",
+      "preferredAngle": "side",
+      "condition": "gt",
+      "threshold": 102,
+      "severity": "warn",
+      "cueText": "Hips down a little",
+      "audioFocus": "duck",
+      "highlightJoints": ["left_hip", "right_hip"],
+      "cooldownMs": 6000
+    }
+  ]
+}

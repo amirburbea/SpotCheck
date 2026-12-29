@@ -150,6 +150,19 @@ SpotCheck never assumes goals based on gender or demographics. Every lifter expl
 * **Injuries & Mobility Overrides:** Feeds **both** Qwen4's exercise selection/substitutions *and* per-user `formRules` threshold overrides (e.g., relaxing squat depth cue from `95°` to `105°` for ankle/knee limitations).
 * **Coaching Style:** Tone (`concise`, `encouraging`, `analytical`) and cue verbosity (`minimal`, `normal`, `detailed`).
 
+### Measure and Protect vs. Coach Progress
+The engine measures what happened and protects the lifter. The AI coach works on progress. A lifter who can't do a full pull-up yet is training, not failing, so the app must never treat partial range as bad form.
+
+* **Safety and mechanics** (knees caving in, squatting a hinge, hard swinging): a live cue from C#.
+* **Range and tempo** (squat depth, pull-up height, lowering time): saved for every rep as `min_angle`, `max_angle`, `eccentric_ms` and `concentric_ms`. Partial reps count, and live cues about them only encourage or help. *(Today this is true of `pull_up` only. `back_squat` and `romanian_deadlift` still cue depth against one fixed limit.)*
+* **Personal targets** *(planned)*: range is compared with what this lifter does now and is working toward, not with a fixed ideal.
+* **Trends** *(planned)*: between sets and across workouts, Qwen4 sees each rep's range and tempo plus recent sessions, so it can point out progress and suggest the next step. Today it gets only the rep count, the cues that fired, rest and fatigue.
+* **Pull-up progression** *(planned)*: slow lowering, holds at the top, then band-assisted reps, toward a first full pull-up.
+
+Limits to respect:
+* **Rounded back:** the pose model has no points along the spine, so the app can't detect one and must not suggest that it does.
+* **Noise:** a single rep's angle can be off by 10–20°. Judge progress on typical values over several sessions with a similar camera position.
+
 ### Non-Rep Exercise Tracking Modes
 To support cardio- and mobility-heavy goals without awkward workarounds, every `ExerciseDefinition` declares a `trackingMode`:
 * **`reps`** *(default)*: Standard phase-based rep state machine (squats, presses, rows, curls).
@@ -172,13 +185,14 @@ SpotCheck uses **deterministic baselines + Qwen4 adaptation** so pacing feels li
   * **Session time-budget adaptation:** Pre-workout screen shows a 1-tap duration chip bar pre-selected to the account default (`[30m] [45m] [60m ✓] [90m] [2h] [Open]`, sent via `RegisterSessionRequest.target_duration_min` — `Open` is sent as `0`, which disables time pressure; an omitted value means 60 minutes). Brain tracks `target_duration_min - elapsed_min`, and if long rests or busy machines put the workout behind schedule, Qwen4 proactively offers between sets to superset remaining lifts, trim an accessory set, or run over.
 * **Slower sets & fatigue detection:**
   * `RepStateMachine` never cuts off slow heavy lifters pausing 3–5 s between reps (e.g., deadlift resets); a set ends only on explicit `EndSet` (BT remote / button) or ~15–20 s of full inactivity / leaving frame.
+  * A rep's lifting and lowering times are split at its deepest or highest point. `repCycle.concentricFirst` marks exercises that start with the lift, such as pull-ups.
   * Concentric slowdown across `exercise_rep.concentric_ms` (last rep at least 1.6× slower than the first, in sets of 3+) automatically flags `highFatigue` in `metrics_summary`, prompting Qwen4 to extend the next rest (+30–60 s) and hold weight steady.
 
 ---
 
 ## 12. Data-Driven Exercise Engine & Hot Reload
 
-* Exercises live in [`exercises/*.json`](exercises/) (e.g., `back_squat.json`) defining `requiredEquipment`, `substituteGroup`, `requiredJoints`, geometric `metrics` (`angle3pt`, `angleToVertical`, `lateralOffset`, `symmetryDelta`), `repCycle` (`driver`, `topThreshold`, `bottomThreshold`, `debounceFrames`, `minRepDurationMs`), and phase-aware `formRules` (`preferredAngle`, `cooldownMs`, `audioFocus`, `highlightJoints`).
+* Exercises live in [`exercises/*.json`](exercises/) (e.g., `back_squat.json`) defining `requiredEquipment`, `substituteGroup`, `requiredJoints`, geometric `metrics` (`angle3pt`, `angleToVertical`, `lateralOffset`, `symmetryDelta`), `repCycle` (`driver`, `topThreshold`, `bottomThreshold`, `concentricFirst`, `debounceFrames`, `minRepDurationMs`), and phase-aware `formRules` (`preferredAngle`, `cooldownMs`, `audioFocus`, `highlightJoints`).
 * **`ExerciseCatalogWatcher`** (`IHostedService`) watches `exercises/*.json` with a **400 ms debounce**, brief `IOException` retry, atomic `Volatile` swap, and last-known-good preservation on invalid JSON. In-flight sets keep their snapshot; updated rules take effect on the next `StartSetRequest`.
 
 ---
@@ -267,13 +281,14 @@ Gym WiFi and cellular connections frequently drop for 2–15 seconds (concrete w
    * Unified Android **`SpotCheck.apk`** (`:core-protocol`, `:core-ble`, `:app`) verified live on Pixel 10 Pro Fold + Pixel 5: **Mode Picker → Pre-login Brain Setup (`GET /api/auth/config`) → OIDC PKCE (`net.openid:appauth`) + RSA-2048 OAEP / AES-GCM `BiometricTokenVault` → Hub Bootstrap (`GET /api/account/me` + `GET /api/gyms`, auto-routing `403 ACCESS_DENIED` to `/enroll`, zero hardcoded placeholder gyms)** with Companion Mode bypassing Brain setup & sign-in completely; embedded WebView (`EmbeddedWebScreen`) with origin-locked `WebViewCompat.addWebMessageListener("spotcheckHost")` token bridge, unified `☰` hamburger navigation (`gesturesEnabled = drawerState.isOpen` so the drawer never drags open accidentally), live route/theme switching, `BackHandler`, and cache-clearing Reload; 5-screen CUJ Spotter UI (with `lb`/`kg` unit toggle, set & rest timers, optional demo/instructions modal, dual Primary + Companion Alignment Mode), unified Cobalt Blue + Light/System/Dark theme, Montserrat + Google Sans typography, adaptive app icon, Rear Display Mode, privacy banner on all camera screens, BT shutter remote hook, and `0..N` BTLE companion hub with Scan Response naming + shared Brain session clock + 10 s / 25 s heartbeat watchdog.
    * **Angular 22 Zoneless + Angular Material 22 WebUI (`typescript/spotcheck-web/`):** 100% Signal Forms (`@angular/forms/signals`), `isolatedDeclarations` + `private` template bindings, real browser OIDC PKCE (`oidc-client-ts`) + `authGuard`, compact M3 (`density: -2`) Gym Builder (`/gyms`, with duplicate equipment guard & mobile responsive layout), Profile & Goals (`/profile`), Invite Enrollment (`/enroll`), and Hub Admin (`/admin`) with Light/System/Dark theme menu, `light-dark()` unclipped tooltips & snackbars (`matTooltipTouchGestures="off"` on `<mat-option>`s + `[matTooltipDisabled]="panelOpen"` on triggers), and circular Avatar menu.
    * **Designed, not built yet** (described above as part of the target design):
-     * **Exercises:** only `back_squat` has a definition. The `duration` and `cardio` tracking modes and freeform logging of undefined exercises are not implemented.
+     * **Exercises:** `back_squat`, `romanian_deadlift` and `pull_up` have definitions. The last two were tested only on simulated movement. `plank` is a draft in `exercises/drafts/`, which the Brain doesn't read. Partial pull-ups count, and `min_angle` shows how high each one got. The `duration` and `cardio` tracking modes and freeform logging of undefined exercises are not implemented.
      * **Phone:** automatic gym selection by WiFi/GPS (the Brain's `/api/gyms/match` is ready), saving `Out of Order` / `In Use` from the workout screen, live workout plans, alignment arrows and headphone cues, tilt check, rep chimes, and recorded voice.
      * **Network:** frame replay (reps done while disconnected are not counted), stale-cue suppression, and an outbox that survives ending the workout or closing the app.
      * **HTTPS (known issue):** the Brain serves plain HTTP, although this document describes `wss://` over Tailscale. Browsers and the phone apps' web pages turn some features off on an HTTP page unless its address is `localhost`: *Pin GPS here*, *New gym* and *Add equipment* (`crypto.randomUUID`), copying an invite code, and web sign-in (`crypto.subtle`). Sign-in tokens also cross the network unencrypted.
        * Likely fix: `tailscale serve` in front of the Brain, or a reverse proxy with a certificate for an owned domain.
        * The new address must then be added to the provider's allowed redirect addresses and entered on each phone.
        * *Pin GPS here* also needs the phone apps to pass location permission on to the web page, which neither does yet.
+     * **Progression coaching** (section 10): personal targets, passing each rep's range and tempo and past workouts to the coach, and the pull-up progression.
      * **Coaching:** using goals, injuries and coaching style in rules or prompts, calculated rest targets, ending a set after inactivity, LLM function calling, Opus/Piper speech, and speech-to-text.
 2. **Next — End-to-End Live Workout & Voice Coaching:** Live dual-camera (tripods + BT remote) → Brain → Postgres 18 workout run; tripod tilt-level check in Alignment Mode; Push-to-Talk voice recording/STT + Opus 24–32 kb/s `AudioCueChunk` playback.
 3. **Next — Web Dashboards & Program Planner (`typescript/spotcheck-web/`):** Postgres 18 temporal progress charts (e1RM, volume, depth/ROM, symmetry) and training block editor.

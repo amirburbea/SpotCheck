@@ -1,0 +1,80 @@
+{
+  "id": "pull_up",
+  "displayName": "Pull-Up",
+  "trackingMode": "reps",
+  "movementPattern": "vertical_pull",
+  "requiredEquipment": ["pullup_bar"],
+  "substituteGroup": "vertical_pull_compound",
+  "requiredJoints": [
+    "left_shoulder",
+    "right_shoulder",
+    "left_elbow",
+    "right_elbow",
+    "left_wrist",
+    "right_wrist",
+    "left_hip",
+    "right_hip"
+  ],
+  "metrics": {
+    "elbowAngle": {
+      "fn": "angle3pt",
+      "joints": ["shoulder", "elbow", "wrist"],
+      "side": "avg"
+    },
+    "torsoLean": {
+      "fn": "angleToVertical",
+      "joints": ["hip", "shoulder"],
+      "side": "avg"
+    }
+  },
+  "repCycle": {
+    "driver": "elbowAngle",
+    "direction": "descending_then_ascending",
+    "concentricFirst": true,
+    "topThreshold": 145,
+    "bottomThreshold": 125,
+    "debounceFrames": 2,
+    "minRepDurationMs": 600
+  },
+  "formRules": [
+    {
+      "id": "strong_height",
+      "metric": "elbowAngle",
+      "phase": "bottom",
+      "preferredAngle": "any",
+      "condition": "lt",
+      "threshold": 68,
+      "severity": "info",
+      "cueText": "Great height!",
+      "audioFocus": "duck",
+      "highlightJoints": ["left_shoulder", "right_shoulder", "left_elbow", "right_elbow"],
+      "cooldownMs": 6000
+    },
+    {
+      "id": "lower_slowly",
+      "metric": "elbowAngle",
+      "phase": "bottom",
+      "preferredAngle": "any",
+      "condition": "gte",
+      "threshold": 68,
+      "severity": "info",
+      "cueText": "Good pull. Lower slowly",
+      "audioFocus": "duck",
+      "highlightJoints": ["left_shoulder", "right_shoulder", "left_elbow", "right_elbow"],
+      "cooldownMs": 8000
+    },
+    {
+      "id": "body_swing",
+      "metric": "torsoLean",
+      "phase": "descending",
+      "preferredAngle": "side",
+      "condition": "gt",
+      "threshold": 40,
+      "severity": "info",
+      "cueText": "Keep your body still",
+      "audioFocus": "duck",
+      "highlightJoints": ["left_shoulder", "right_shoulder", "left_hip", "right_hip"],
+      "cooldownMs": 6000
+    }
+  ]
+}

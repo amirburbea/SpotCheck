@@ -129,7 +129,7 @@ The Windows target wasn't tried. It would need stand-ins for the camera, Bluetoo
 **Status:** under way.
 - Done: the Brain connection, Up Next, countdown, live set, rest, exercise picker, remote button and save status. On the Pixel 5, a set ended while the connection was cut was saved after it came back. That was tested over USB with a made-up sign-in and no camera.
 - Still to do: the camera with alignment, the skeleton and rep counting; spoken cues; sticking with the lifter. Until then the live set says that reps aren't counted.
-- The Brain has rules only for the back squat (`exercises/back_squat.json`), so it refuses sets of the plan's other three exercises, and they aren't saved. The C# app says so.
+- The Brain has no rules for the plank yet (there is a draft in `exercises/drafts/`), so it refuses those sets and they aren't saved. The C# app says so.
 
 Differs from the Kotlin app on purpose:
 - Form cues and camera placement are on the Up Next screen instead of in a dialog.
