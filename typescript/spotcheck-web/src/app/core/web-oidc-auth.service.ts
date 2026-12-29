@@ -40,9 +40,6 @@ export class WebOidcAuthService {
   readonly oidcIdentity: WritableSignal<string | null> = signal<string | null>(null);
   readonly oidcDisplayName: WritableSignal<string | null> = signal<string | null>(null);
   readonly oidcPictureUrl: WritableSignal<string | null> = signal<string | null>(null);
-  readonly nativeColorScheme: WritableSignal<'system' | 'light' | 'dark' | null> = signal<
-    'system' | 'light' | 'dark' | null
-  >(null);
   readonly authError: WritableSignal<string | null> = signal<string | null>(null);
 
   init(): Promise<void> {
@@ -118,9 +115,6 @@ export class WebOidcAuthService {
         this.isSignedIn.set(true);
         this.oidcIdentity.set(payload.oidcIdentity);
         this.oidcDisplayName.set(payload.oidcIdentity);
-        if (payload.colorScheme) {
-          this.nativeColorScheme.set(payload.colorScheme);
-        }
         this.tokenService.setBearerToken(payload.accessToken);
         return;
       } catch (err) {

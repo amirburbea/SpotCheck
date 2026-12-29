@@ -7,7 +7,7 @@
              x:Class="SpotCheck.Phone.App.Screens.LobbyView">
 
     <ScrollView>
-        <VerticalStackLayout Padding="16,8" Spacing="16" MaximumWidthRequest="640">
+        <VerticalStackLayout Padding="16,8" Spacing="16">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="4">
                 <Button Text="☰" Command="{Binding OpenMenuCommand}" Style="{StaticResource MenuItem}" Padding="0" WidthRequest="48" FontSize="22" SemanticProperties.Description="Menu" />
                 <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
@@ -23,29 +23,31 @@
                 </Button>
             </Grid>
 
-            <Border Style="{StaticResource Card}" IsVisible="{Binding Lobby.Problem, Converter={StaticResource HasText}}">
-                <VerticalStackLayout Spacing="8">
-                    <Label Text="{Binding Lobby.Problem}" Style="{StaticResource Problem}" />
-                    <Button Text="Enter an invite code" Command="{Binding Lobby.JoinCommand}" IsVisible="{Binding Lobby.NeedsInvite}" Style="{StaticResource Primary}" />
-                </VerticalStackLayout>
-            </Border>
+            <VerticalStackLayout Spacing="16" MaximumWidthRequest="640">
+                <Border Style="{StaticResource Card}" IsVisible="{Binding Lobby.Problem, Converter={StaticResource HasText}}">
+                    <VerticalStackLayout Spacing="8">
+                        <Label Text="{Binding Lobby.Problem}" Style="{StaticResource Problem}" />
+                        <Button Text="Enter an invite code" Command="{Binding Lobby.JoinCommand}" IsVisible="{Binding Lobby.NeedsInvite}" Style="{StaticResource Primary}" />
+                    </VerticalStackLayout>
+                </Border>
 
-            <VerticalStackLayout Spacing="2">
-                <Label Text="Target duration" Style="{StaticResource Muted}" FontSize="13" />
-                <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
-                    <HorizontalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Lobby.Durations}" BindableLayout.ItemTemplate="{StaticResource Chip}" />
-                </ScrollView>
+                <VerticalStackLayout Spacing="2">
+                    <Label Text="Target duration" Style="{StaticResource Muted}" FontSize="13" />
+                    <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+                        <HorizontalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Lobby.Durations}" BindableLayout.ItemTemplate="{StaticResource Chip}" />
+                    </ScrollView>
+                </VerticalStackLayout>
+
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="10">
+                        <Label Text="Today's plan" Style="{StaticResource Muted}" FontSize="13" />
+                        <Label Text="Full Body Strength" Style="{StaticResource Heading}" />
+                        <Label Text="Barbell Back Squat · Romanian Deadlift · Pull-Up · Forearm Plank" Style="{StaticResource Muted}" />
+                        <Button Text="Start Workout" IsEnabled="False" Style="{StaticResource Primary}" />
+                        <Label Text="Workouts aren't in this app yet. Use the Kotlin one for now." Style="{StaticResource Muted}" FontSize="13" HorizontalTextAlignment="Center" />
+                    </VerticalStackLayout>
+                </Border>
             </VerticalStackLayout>
-
-            <Border Style="{StaticResource Card}">
-                <VerticalStackLayout Spacing="10">
-                    <Label Text="Today's plan" Style="{StaticResource Muted}" FontSize="13" />
-                    <Label Text="Full Body Strength" Style="{StaticResource Heading}" />
-                    <Label Text="Barbell Back Squat · Romanian Deadlift · Pull-Up · Forearm Plank" Style="{StaticResource Muted}" />
-                    <Button Text="Start Workout" IsEnabled="False" Style="{StaticResource Primary}" />
-                    <Label Text="Workouts aren't in this app yet. Use the Kotlin one for now." Style="{StaticResource Muted}" FontSize="13" HorizontalTextAlignment="Center" />
-                </VerticalStackLayout>
-            </Border>
         </VerticalStackLayout>
     </ScrollView>
 </ContentView>

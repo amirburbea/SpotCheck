@@ -13,8 +13,9 @@
                 <SwipeGestureRecognizer Direction="Left" Command="{Binding CloseMenuCommand}" />
             </BoxView.GestureRecognizers>
         </BoxView>
-        <Grid x:Name="Panel" WidthRequest="320" HorizontalOptions="Start" SafeAreaEdges="Container" BackgroundColor="{AppThemeBinding Light={StaticResource CardLight}, Dark={StaticResource CardDark}}">
-            <ScrollView>
+        <!-- The width is on the content, so a camera cutout on the left makes the panel wider instead of squeezing it. -->
+        <Grid x:Name="Panel" HorizontalOptions="Start" SafeAreaEdges="Container,Container,None,Container" BackgroundColor="{AppThemeBinding Light={StaticResource CardLight}, Dark={StaticResource CardDark}}">
+            <ScrollView WidthRequest="320" SafeAreaEdges="None">
                 <VerticalStackLayout Padding="0,16">
                     <VerticalStackLayout.GestureRecognizers>
                         <SwipeGestureRecognizer Direction="Left" Command="{Binding CloseMenuCommand}" />

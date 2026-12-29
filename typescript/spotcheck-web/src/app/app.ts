@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatIconModule } from '@angular/material/icon';
@@ -59,13 +59,18 @@ export class App implements OnInit {
     return role === 'owner' || role === 'admin';
   });
 
+  constructor() {
+    effect(() => {
+      const chosenInApp = this.bridge?.colorScheme();
+      if (chosenInApp) {
+        this.setColorScheme(chosenInApp);
+      }
+    });
+  }
+
   async ngOnInit(): Promise<void> {
     this.restoreColorScheme();
     await this.oidc.init();
-    const nativeScheme = this.oidc.nativeColorScheme();
-    if (nativeScheme) {
-      this.setColorScheme(nativeScheme);
-    }
     if (this.oidc.isSignedIn()) {
       try {
         await this.accountApi.getProfile();

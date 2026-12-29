@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using SpotCheck.Phone.App.Companion;
 using SpotCheck.Phone.Core.Screens;
-using SpotCheck.Phone.Core.Settings;
 
 namespace SpotCheck.Phone.App.Screens;
 
@@ -9,7 +8,7 @@ public partial class RootPage : ContentPage
 {
     private readonly AppViewModel _app;
     private readonly IServiceProvider _services;
-    private (Screen Screen, WebRoute? Page, ThemeChoice? Theme)? _shown;
+    private (Screen Screen, WebRoute? Page)? _shown;
 
     public RootPage(AppViewModel app, IServiceProvider services)
     {
@@ -44,15 +43,14 @@ public partial class RootPage : ContentPage
 
     private void ShowScreen()
     {
-        // A web page is loaded again for another address or theme.
         bool isWebPage = this._app.Screen == Screen.WebPage;
-        (Screen, WebRoute?, ThemeChoice?) next = (this._app.Screen, isWebPage ? this._app.Page : null, isWebPage ? this._app.Theme : null);
+        (Screen, WebRoute?) next = (this._app.Screen, isWebPage ? this._app.Page : null);
         if (next == this._shown || (isWebPage && this._app.Page is null))
         {
             return;
         }
         // Building a screen would freeze the menu halfway, so it waits until the menu is gone.
-        if (this.Menu.IsVisible && (next.Item1, next.Item2) != (this._shown?.Screen, this._shown?.Page))
+        if (this.Menu.IsVisible)
         {
             return;
         }

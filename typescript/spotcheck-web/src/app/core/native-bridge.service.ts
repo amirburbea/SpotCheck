@@ -1,9 +1,10 @@
-import { Injectable } from '@angular/core';
+import { Injectable, WritableSignal, signal } from '@angular/core';
+
+export type NativeColorScheme = 'system' | 'light' | 'dark';
 
 export interface NativeHostTokenPayload {
   accessToken: string;
   oidcIdentity: string;
-  colorScheme?: 'system' | 'light' | 'dark';
 }
 
 interface SpotCheckWebMessagePort {
@@ -26,6 +27,9 @@ declare global {
  */
 @Injectable()
 export class NativeBridgeService {
+  /** The theme chosen in the app. It comes with the token, and again whenever it changes. */
+  readonly colorScheme: WritableSignal<NativeColorScheme | null> = signal<NativeColorScheme | null>(null);
+
   private pendingResolve: ((payload: NativeHostTokenPayload) => void) | null = null;
   private pendingReject: ((err: Error) => void) | null = null;
 
@@ -38,9 +42,12 @@ export class NativeBridgeService {
             type?: string;
             accessToken?: string;
             oidcIdentity?: string;
-            colorScheme?: 'system' | 'light' | 'dark';
+            colorScheme?: NativeColorScheme;
             error?: string;
           };
+          if (data.colorScheme) {
+            this.colorScheme.set(data.colorScheme);
+          }
           if (data.type === 'token') {
             if (data.error) {
               this.pendingReject?.(new Error(data.error));
@@ -48,7 +55,6 @@ export class NativeBridgeService {
               this.pendingResolve?.({
                 accessToken: data.accessToken,
                 oidcIdentity: data.oidcIdentity ?? 'athlete',
-                colorScheme: data.colorScheme,
               });
             }
             this.pendingResolve = null;

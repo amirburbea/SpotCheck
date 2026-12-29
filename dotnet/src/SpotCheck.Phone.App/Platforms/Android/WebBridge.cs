@@ -14,18 +14,21 @@ internal static class WebBridge
 {
     private const string Name = "spotcheckHost";
 
-    public static void Attach(WebView web, BrainAddress brain, Func<Task<WebSignIn>> getSignIn)
+    /// <returns>Tells the page about another theme, once it has asked who is signed in.</returns>
+    public static Action<string> Attach(WebView web, BrainAddress brain, Func<Task<WebSignIn>> getSignIn)
     {
         if (PlatformView(web) is not { } view)
         {
-            return;
+            return _ => { };
         }
+        Host host = new(getSignIn);
         view.Settings.JavaScriptEnabled = true;
         view.Settings.DomStorageEnabled = true;
         if (WebViewFeature.IsFeatureSupported(WebViewFeature.WebMessageListener))
         {
-            WebViewCompat.AddWebMessageListener(view, Name, [brain.Origin], new Host(getSignIn));
+            WebViewCompat.AddWebMessageListener(view, Name, [brain.Origin], host);
         }
+        return host.SendTheme;
     }
 
     public static void Reload(WebView web)
@@ -38,12 +41,17 @@ internal static class WebBridge
 
     private sealed class Host(Func<Task<WebSignIn>> getSignIn) : Java.Lang.Object, WebViewCompat.IWebMessageListener
     {
+        private JavaScriptReplyProxy? _page;
+
+        public void SendTheme(string colorScheme) => this._page?.PostMessage(JsonSerializer.Serialize(new Dictionary<string, string> { ["type"] = "theme", ["colorScheme"] = colorScheme }));
+
         public async void OnPostMessage(AWebView? view, WebMessageCompat? message, Android.Net.Uri? sourceOrigin, bool isMainFrame, JavaScriptReplyProxy? reply)
         {
             if (!isMainFrame || reply is null || !IsTokenRequest(message?.Data))
             {
                 return;
             }
+            this._page = reply;
             Dictionary<string, string> answer = new() { ["type"] = "token" };
             try
             {

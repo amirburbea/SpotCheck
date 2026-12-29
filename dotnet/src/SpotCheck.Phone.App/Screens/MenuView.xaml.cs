@@ -3,7 +3,7 @@ namespace SpotCheck.Phone.App.Screens;
 public partial class MenuView : ContentView
 {
     public static readonly BindableProperty IsOpenProperty = BindableProperty.Create(nameof(IsOpen), typeof(bool), typeof(MenuView), false, propertyChanged: (view, _, _) => ((MenuView)view).Slide());
-    private const double PanelWidth = 320;
+    private const double ContentWidth = 320;
     private double _shown;
 
     public MenuView()
@@ -47,6 +47,6 @@ public partial class MenuView : ContentView
         this._shown = shown;
         // Not its opacity: Android draws the first frame at full strength.
         this.Shade.Color = Colors.Black.WithAlpha((float)(0.6 * shown));
-        this.Panel.TranslationX = (shown - 1) * PanelWidth;
+        this.Panel.TranslationX = (shown - 1) * Math.Max(this.Panel.Width, ContentWidth);
     }
 }
