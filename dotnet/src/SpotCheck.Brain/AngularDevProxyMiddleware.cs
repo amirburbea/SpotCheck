@@ -23,7 +23,7 @@ public sealed class AngularDevProxyMiddleware(
             context.Request.Path.StartsWithSegments("/api") ||
             context.Request.Path.StartsWithSegments("/health"))
         {
-            await next(context);
+            await next(context).ConfigureAwait(false);
             return;
         }
         string path = context.Request.Path.Value ?? "/";
@@ -41,7 +41,7 @@ public sealed class AngularDevProxyMiddleware(
             using HttpResponseMessage resp = await client.SendAsync(
                 req,
                 HttpCompletionOption.ResponseHeadersRead,
-                context.RequestAborted);
+                context.RequestAborted).ConfigureAwait(false);
             if (resp.StatusCode != HttpStatusCode.NotFound)
             {
                 context.Response.StatusCode = (int)resp.StatusCode;
@@ -52,7 +52,7 @@ public sealed class AngularDevProxyMiddleware(
                         context.Response.Headers[key] = new StringValues([.. values]);
                     }
                 }
-                await resp.Content.CopyToAsync(context.Response.Body, context.RequestAborted);
+                await resp.Content.CopyToAsync(context.Response.Body, context.RequestAborted).ConfigureAwait(false);
                 return;
             }
         }
@@ -64,6 +64,6 @@ public sealed class AngularDevProxyMiddleware(
         {
             return;
         }
-        await next(context);
+        await next(context).ConfigureAwait(false);
     }
 }

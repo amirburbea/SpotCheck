@@ -1,0 +1,4 @@
+# Every await here says ConfigureAwait(false), like the other libraries, but the rule can't be switched on:
+# it also flags "await using", where satisfying it takes a second line for each connection, command and reader.
+[*.cs]
+dotnet_diagnostic.CA2007.severity = none

@@ -1,0 +1,7 @@
+# Services are written like library code: every await says ConfigureAwait(false).
+[*.cs]
+dotnet_diagnostic.CA2007.severity = error
+
+# The request handlers themselves don't need it, because ASP.NET Core has no special thread to return to.
+[{Program,AccountEndpoints,GymEndpoints,HubAdminEndpoints}.cs]
+dotnet_diagnostic.CA2007.severity = none

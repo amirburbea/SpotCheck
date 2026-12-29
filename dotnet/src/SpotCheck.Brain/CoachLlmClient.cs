@@ -62,7 +62,7 @@ public sealed class OpenAiCompatibleCoachClient(
             (request.FormFlags.Count > 0 ? $", form flags: {string.Join(", ", request.FormFlags)}" : ", clean form") +
             (request.RemainingSessionMinutes is not null ? $", {request.RemainingSessionMinutes} min left in session" : "") +
             ". Give a brief spoken debrief and suggested rest.";
-        string? reply = await this.SendChatAsync(userPrompt, ct);
+        string? reply = await this.SendChatAsync(userPrompt, ct).ConfigureAwait(false);
         return string.IsNullOrWhiteSpace(reply) ? null : new CoachDebriefResponse(reply.Trim());
     }
 
@@ -73,12 +73,12 @@ public sealed class OpenAiCompatibleCoachClient(
             return null;
         }
         string userPrompt = $"Session context: {sessionContextJson}\nLifter asked: {transcript}";
-        return await this.SendChatAsync(userPrompt, ct);
+        return await this.SendChatAsync(userPrompt, ct).ConfigureAwait(false);
     }
 
     private async Task<string?> SendChatAsync(string userPrompt, CancellationToken ct)
     {
-        await this._gpuGate.WaitAsync(ct);
+        await this._gpuGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             using CancellationTokenSource timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -100,15 +100,15 @@ public sealed class OpenAiCompatibleCoachClient(
                     new { role = "user", content = userPrompt },
                 },
             });
-            using HttpResponseMessage resp = await http.SendAsync(req, timeoutCts.Token);
+            using HttpResponseMessage resp = await http.SendAsync(req, timeoutCts.Token).ConfigureAwait(false);
             if (!resp.IsSuccessStatusCode)
             {
                 logger.LogWarning("LLM endpoint {Url} returned HTTP {Status}; falling back to deterministic cues.", url, (int)resp.StatusCode);
                 return null;
             }
             using JsonDocument doc = await JsonDocument.ParseAsync(
-                await resp.Content.ReadAsStreamAsync(timeoutCts.Token),
-                cancellationToken: timeoutCts.Token);
+                await resp.Content.ReadAsStreamAsync(timeoutCts.Token).ConfigureAwait(false),
+                cancellationToken: timeoutCts.Token).ConfigureAwait(false);
             if (doc.RootElement.TryGetProperty("choices", out JsonElement choices) &&
                 choices.GetArrayLength() > 0 &&
                 choices[0].TryGetProperty("message", out JsonElement msg) &&

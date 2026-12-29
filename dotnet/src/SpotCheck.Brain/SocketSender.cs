@@ -9,10 +9,10 @@ public sealed class SocketSender(WebSocket ws) : IDisposable
 
     public async Task SendAsync(byte[] payload, CancellationToken ct)
     {
-        await this._turn.WaitAsync(ct);
+        await this._turn.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            await ws.SendAsync(payload.AsMemory(), WebSocketMessageType.Binary, endOfMessage: true, ct);
+            await ws.SendAsync(payload.AsMemory(), WebSocketMessageType.Binary, endOfMessage: true, ct).ConfigureAwait(false);
         }
         finally
         {

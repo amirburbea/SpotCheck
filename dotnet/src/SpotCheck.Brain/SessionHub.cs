@@ -48,7 +48,7 @@ public sealed class SessionHub(
     public async Task<ManagedUserSession> ResumeOrCreateAsync(Guid accountId, CancellationToken ct = default)
     {
         ManagedUserSession session = this.GetOrCreate(accountId);
-        if (await session.CanResumeAsync(this.IdleThreshold, ct))
+        if (await session.CanResumeAsync(this.IdleThreshold, ct).ConfigureAwait(false))
         {
             return session;
         }
@@ -145,7 +145,7 @@ public sealed class ManagedUserSession(
                 return false;
             }
         }
-        return await this.HeartbeatAsync(ct);
+        return await this.HeartbeatAsync(ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -169,7 +169,7 @@ public sealed class ManagedUserSession(
         }
         try
         {
-            return await workouts.TouchSessionHeartbeatAsync(accountId, this.Context.StartedAt, now, ct);
+            return await workouts.TouchSessionHeartbeatAsync(accountId, this.Context.StartedAt, now, ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -202,7 +202,7 @@ public sealed class ManagedUserSession(
                     LastSeenAt: now);
             }
         }
-        await WaitBrieflyAsync(this.EnsureDbSessionOpen(), ct);
+        await WaitBrieflyAsync(this.EnsureDbSessionOpen(), ct).ConfigureAwait(false);
         return new RegisterSessionResponse
         {
             CorrelationId = req.CorrelationId,
@@ -335,12 +335,12 @@ public sealed class ManagedUserSession(
         {
             _ = this.EnsureDbSessionOpen();
             Task saved = saves.EnqueueAsync("save a completed set", token => workouts.CommitCompletedSetAsync(commitPayload, token), commitPayload);
-            await WaitBrieflyAsync(saved, ct);
+            await WaitBrieflyAsync(saved, ct).ConfigureAwait(false);
         }
         CoachCue? debriefCue = null;
         if (debriefRequest is not null && llm.IsEnabled)
         {
-            CoachDebriefResponse? debrief = await llm.GenerateSetDebriefAsync(debriefRequest, ct);
+            CoachDebriefResponse? debrief = await llm.GenerateSetDebriefAsync(debriefRequest, ct).ConfigureAwait(false);
             if (debrief is not null && !string.IsNullOrWhiteSpace(debrief.Text))
             {
                 uint cueId;
@@ -397,7 +397,7 @@ public sealed class ManagedUserSession(
             });
             Task closed = saves.EnqueueAsync("complete a workout", token =>
                 workouts.CompleteSessionAsync(accountId, this.Context.StartedAt, endedAt, summaryJson, token));
-            await WaitBrieflyAsync(closed, ct);
+            await WaitBrieflyAsync(closed, ct).ConfigureAwait(false);
         }
         return (new AckResponse { CorrelationId = req.CorrelationId }, controls);
     }
@@ -416,7 +416,7 @@ public sealed class ManagedUserSession(
         }
         return saves.EnqueueAsync("open a workout", async token =>
         {
-            await workouts.OpenSessionAsync(accountId, this.Context.StartedAt, gymId, token);
+            await workouts.OpenSessionAsync(accountId, this.Context.StartedAt, gymId, token).ConfigureAwait(false);
             lock (this._gate)
             {
                 this._dbSessionOpened = !this._ended;
@@ -444,7 +444,7 @@ public sealed class ManagedUserSession(
                 elapsedMinutes = (int)(DateTimeOffset.UtcNow - this.Context.StartedAt).TotalMinutes,
             });
         }
-        string? answer = await llm.AnswerVoiceQueryAsync(req.Transcript, ctxJson, ct);
+        string? answer = await llm.AnswerVoiceQueryAsync(req.Transcript, ctxJson, ct).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(answer))
         {
             return null;

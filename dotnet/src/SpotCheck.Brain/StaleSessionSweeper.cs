@@ -16,11 +16,11 @@ public sealed class StaleSessionSweeper(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         // Sweep once on startup for any sessions left open across a server restart.
-        await this.RunSweepSafeAsync(stoppingToken);
+        await this.RunSweepSafeAsync(stoppingToken).ConfigureAwait(false);
         using PeriodicTimer timer = new(SweepInterval);
-        while (await timer.WaitForNextTickAsync(stoppingToken))
+        while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
         {
-            await this.RunSweepSafeAsync(stoppingToken);
+            await this.RunSweepSafeAsync(stoppingToken).ConfigureAwait(false);
         }
     }
 
@@ -28,7 +28,7 @@ public sealed class StaleSessionSweeper(
     {
         try
         {
-            int closed = await workouts.SweepAbandonedSessionsAsync(IdleThreshold, ct);
+            int closed = await workouts.SweepAbandonedSessionsAsync(IdleThreshold, ct).ConfigureAwait(false);
             if (closed > 0)
             {
                 logger.LogInformation("Closed {Count} abandoned workout session(s).", closed);

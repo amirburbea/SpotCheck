@@ -11,8 +11,8 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
 {
     public async Task OpenSessionAsync(Guid accountId, DateTimeOffset startedAt, Guid? gymId, CancellationToken ct = default)
     {
-        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
-        await using NpgsqlTransaction tx = await conn.BeginTransactionAsync(ct);
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
+        await using NpgsqlTransaction tx = await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
         // A retry after a lost reply may find the session already open.
         await using (NpgsqlCommand existsCmd = new("""
             SELECT EXISTS (SELECT 1 FROM workout_session WHERE account_id = $1 AND lower(session_period) = $2);
@@ -20,7 +20,7 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
         {
             existsCmd.Parameters.AddWithValue(accountId);
             existsCmd.Parameters.AddWithValue(startedAt.ToUniversalTime());
-            if (await existsCmd.ExecuteScalarAsync(ct) is true)
+            if (await existsCmd.ExecuteScalarAsync(ct).ConfigureAwait(false) is true)
             {
                 return;
             }
@@ -43,7 +43,7 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
         {
             closeCmd.Parameters.AddWithValue(accountId);
             closeCmd.Parameters.AddWithValue(startedAt.ToUniversalTime());
-            await closeCmd.ExecuteNonQueryAsync(ct);
+            await closeCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
         await using NpgsqlCommand cmd = new("""
             INSERT INTO workout_session (account_id, session_period, gym_id, status, last_heartbeat_at)
@@ -52,13 +52,13 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
         cmd.Parameters.AddWithValue(accountId);
         cmd.Parameters.AddWithValue(startedAt.ToUniversalTime());
         cmd.Parameters.AddWithValue((object?)gymId ?? DBNull.Value);
-        await cmd.ExecuteNonQueryAsync(ct);
-        await tx.CommitAsync(ct);
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        await tx.CommitAsync(ct).ConfigureAwait(false);
     }
 
     public async Task<bool> TouchSessionHeartbeatAsync(Guid accountId, DateTimeOffset startedAt, DateTimeOffset heartbeatAt, CancellationToken ct = default)
     {
-        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
         await using NpgsqlCommand cmd = new("""
             UPDATE workout_session
             SET last_heartbeat_at = $3
@@ -67,12 +67,12 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
         cmd.Parameters.AddWithValue(accountId);
         cmd.Parameters.AddWithValue(startedAt.ToUniversalTime());
         cmd.Parameters.AddWithValue(heartbeatAt.ToUniversalTime());
-        return await cmd.ExecuteNonQueryAsync(ct) > 0;
+        return await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false) > 0;
     }
 
     public async Task CompleteSessionAsync(Guid accountId, DateTimeOffset startedAt, DateTimeOffset endedAt, string summaryJson, CancellationToken ct = default)
     {
-        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
         await using NpgsqlCommand cmd = new("""
             UPDATE workout_session
             SET session_period = tstzrange(lower(session_period), $3, '[)'),
@@ -85,13 +85,13 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
         cmd.Parameters.AddWithValue(startedAt.ToUniversalTime());
         cmd.Parameters.AddWithValue(endedAt.ToUniversalTime());
         cmd.Parameters.AddWithValue(summaryJson);
-        await cmd.ExecuteNonQueryAsync(ct);
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
     public async Task CommitCompletedSetAsync(CompletedSetPayload set, CancellationToken ct = default)
     {
-        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
-        await using NpgsqlTransaction tx = await conn.BeginTransactionAsync(ct);
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
+        await using NpgsqlTransaction tx = await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
         // A retry after a lost reply may find the set already stored, always together with its reps.
         await using (NpgsqlCommand existsCmd = new("""
             SELECT EXISTS (SELECT 1 FROM exercise_set WHERE account_id = $1 AND set_period = tstzrange($2, $3, '[)'));
@@ -100,7 +100,7 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
             existsCmd.Parameters.AddWithValue(set.AccountId);
             existsCmd.Parameters.AddWithValue(set.SetStart.ToUniversalTime());
             existsCmd.Parameters.AddWithValue(set.SetEnd.ToUniversalTime());
-            if (await existsCmd.ExecuteScalarAsync(ct) is true)
+            if (await existsCmd.ExecuteScalarAsync(ct).ConfigureAwait(false) is true)
             {
                 return;
             }
@@ -118,7 +118,7 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
             sessionCmd.Parameters.AddWithValue(set.AccountId);
             sessionCmd.Parameters.AddWithValue(set.SessionStart.ToUniversalTime());
             sessionCmd.Parameters.AddWithValue(set.SetEnd.ToUniversalTime());
-            await sessionCmd.ExecuteNonQueryAsync(ct);
+            await sessionCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
         await using (NpgsqlCommand setCmd = new("""
             INSERT INTO exercise_set (
@@ -136,7 +136,7 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
             setCmd.Parameters.AddWithValue((object?)set.Rpe ?? DBNull.Value);
             setCmd.Parameters.AddWithValue(set.CameraCount);
             setCmd.Parameters.AddWithValue(set.MetricsSummaryJson);
-            await setCmd.ExecuteNonQueryAsync(ct);
+            await setCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
         foreach (CompletedRepPayload rep in set.Reps)
         {
@@ -157,14 +157,14 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
             repCmd.Parameters.AddWithValue((object?)rep.MaxAngle ?? DBNull.Value);
             repCmd.Parameters.AddWithValue((object?)rep.AvgConfidence ?? DBNull.Value);
             repCmd.Parameters.AddWithValue(rep.FormFlagsJson);
-            await repCmd.ExecuteNonQueryAsync(ct);
+            await repCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
-        await tx.CommitAsync(ct);
+        await tx.CommitAsync(ct).ConfigureAwait(false);
     }
 
     public async Task<int> SweepAbandonedSessionsAsync(TimeSpan idleThreshold, CancellationToken ct = default)
     {
-        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
         DateTimeOffset cutoff = DateTimeOffset.UtcNow - idleThreshold;
         await using NpgsqlCommand cmd = new("""
             UPDATE workout_session
@@ -176,6 +176,6 @@ public sealed class PostgresWorkoutRepository(NpgsqlDataSource dataSource) : IWo
             WHERE status = 'active' AND last_heartbeat_at < $1;
             """, conn);
         cmd.Parameters.AddWithValue(cutoff.ToUniversalTime());
-        return await cmd.ExecuteNonQueryAsync(ct);
+        return await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 }

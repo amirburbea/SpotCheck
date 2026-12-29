@@ -8,7 +8,7 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
 {
     public async Task<IReadOnlyList<GymRecord>> ListVisibleGymsAsync(Guid accountId, CancellationToken ct = default)
     {
-        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
         await using NpgsqlCommand cmd = new("""
             SELECT gym_id, created_by_account_id, name, visibility, wifi_ssid, latitude, longitude, geofence_radius_m, notes
             FROM gym
@@ -18,8 +18,8 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
             """, conn);
         cmd.Parameters.AddWithValue(accountId);
         List<GymRecord> gyms = [];
-        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct);
-        while (await reader.ReadAsync(ct))
+        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
         {
             gyms.Add(ReadGym(reader));
         }
@@ -37,7 +37,7 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
         string? notes,
         CancellationToken ct = default)
     {
-        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
         await using NpgsqlCommand cmd = new("""
             INSERT INTO gym (created_by_account_id, name, visibility, wifi_ssid, latitude, longitude, geofence_radius_m, notes)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -51,8 +51,8 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
         cmd.Parameters.AddWithValue((object?)longitude ?? DBNull.Value);
         cmd.Parameters.AddWithValue(geofenceRadiusMeters);
         cmd.Parameters.AddWithValue((object?)notes ?? DBNull.Value);
-        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct);
-        await reader.ReadAsync(ct);
+        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        await reader.ReadAsync(ct).ConfigureAwait(false);
         return ReadGym(reader);
     }
 
@@ -64,7 +64,7 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
         int? geofenceRadiusMeters,
         CancellationToken ct = default)
     {
-        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
         await using NpgsqlCommand cmd = new("""
             UPDATE gym
             SET latitude = $3,
@@ -79,12 +79,12 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
         cmd.Parameters.AddWithValue(latitude);
         cmd.Parameters.AddWithValue(longitude);
         cmd.Parameters.AddWithValue((object?)geofenceRadiusMeters ?? DBNull.Value);
-        return await cmd.ExecuteNonQueryAsync(ct) > 0;
+        return await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false) > 0;
     }
 
     public async Task<bool> ArchiveGymAsync(Guid gymId, Guid callerAccountId, CancellationToken ct = default)
     {
-        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
         await using NpgsqlCommand cmd = new("""
             UPDATE gym
             SET archived_at = now()
@@ -98,7 +98,7 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
             """, conn);
         cmd.Parameters.AddWithValue(gymId);
         cmd.Parameters.AddWithValue(callerAccountId);
-        return await cmd.ExecuteNonQueryAsync(ct) > 0;
+        return await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false) > 0;
     }
 
     public async Task<GymRecord?> FindBestMatchAsync(
@@ -108,7 +108,7 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
         double? longitude,
         CancellationToken ct = default)
     {
-        IReadOnlyList<GymRecord> gyms = await this.ListVisibleGymsAsync(accountId, ct);
+        IReadOnlyList<GymRecord> gyms = await this.ListVisibleGymsAsync(accountId, ct).ConfigureAwait(false);
         // Priority 1: WiFi SSID match (works in basement/concrete gyms)
         if (!string.IsNullOrWhiteSpace(wifiSsid))
         {
@@ -147,7 +147,7 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
         Guid callerAccountId,
         CancellationToken ct = default)
     {
-        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
         await using NpgsqlCommand cmd = new("""
             SELECT ge.equipment_id, ge.gym_id, ge.equipment_type, ge.label, ge.quantity, ge.status, ge.notes, ge.updated_by_account_id
             FROM gym_equipment ge
@@ -160,8 +160,8 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
         cmd.Parameters.AddWithValue(gymId);
         cmd.Parameters.AddWithValue(callerAccountId);
         List<GymEquipmentRecord> items = [];
-        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct);
-        while (await reader.ReadAsync(ct))
+        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
         {
             items.Add(ReadEquipment(reader));
         }
@@ -177,7 +177,7 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
         string? notes,
         CancellationToken ct = default)
     {
-        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
         // Verify caller can write to this gym (shared hub or private owner)
         await using (NpgsqlCommand authCheck = new("""
             SELECT 1 FROM gym
@@ -188,7 +188,7 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
         {
             authCheck.Parameters.AddWithValue(gymId);
             authCheck.Parameters.AddWithValue(updatedByAccountId);
-            if (await authCheck.ExecuteScalarAsync(ct) is null)
+            if (await authCheck.ExecuteScalarAsync(ct).ConfigureAwait(false) is null)
             {
                 return null;
             }
@@ -201,7 +201,7 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
             """, conn))
         {
             ensureType.Parameters.AddWithValue(equipmentType);
-            await ensureType.ExecuteNonQueryAsync(ct);
+            await ensureType.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
         await using NpgsqlCommand cmd = new("""
             INSERT INTO gym_equipment (gym_id, equipment_type, label, quantity, updated_by_account_id, notes)
@@ -214,8 +214,8 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
         cmd.Parameters.AddWithValue(quantity);
         cmd.Parameters.AddWithValue(updatedByAccountId);
         cmd.Parameters.AddWithValue((object?)notes ?? DBNull.Value);
-        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct);
-        await reader.ReadAsync(ct);
+        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        await reader.ReadAsync(ct).ConfigureAwait(false);
         return ReadEquipment(reader);
     }
 
@@ -228,7 +228,7 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
         string? notes,
         CancellationToken ct = default)
     {
-        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
         await using (NpgsqlCommand ensureType = new("""
             INSERT INTO equipment_type (equipment_type, display_name, category)
             VALUES ($1, $1, 'general')
@@ -236,7 +236,7 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
             """, conn))
         {
             ensureType.Parameters.AddWithValue(equipmentType);
-            await ensureType.ExecuteNonQueryAsync(ct);
+            await ensureType.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
         await using NpgsqlCommand cmd = new("""
             UPDATE gym_equipment ge
@@ -259,8 +259,8 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
         cmd.Parameters.AddWithValue(quantity);
         cmd.Parameters.AddWithValue(updatedByAccountId);
         cmd.Parameters.AddWithValue((object?)notes ?? DBNull.Value);
-        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct);
-        if (!await reader.ReadAsync(ct))
+        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        if (!await reader.ReadAsync(ct).ConfigureAwait(false))
         {
             return null;
         }
@@ -274,7 +274,7 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
         string? notes,
         CancellationToken ct = default)
     {
-        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
         await using NpgsqlCommand cmd = new("""
             UPDATE gym_equipment ge
             SET status = $2,
@@ -291,12 +291,12 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
         cmd.Parameters.AddWithValue(status);
         cmd.Parameters.AddWithValue(updatedByAccountId);
         cmd.Parameters.AddWithValue((object?)notes ?? DBNull.Value);
-        return await cmd.ExecuteNonQueryAsync(ct) > 0;
+        return await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false) > 0;
     }
 
     public async Task<bool> DeleteEquipmentAsync(Guid equipmentId, Guid callerAccountId, CancellationToken ct = default)
     {
-        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
         await using NpgsqlCommand cmd = new("""
             DELETE FROM gym_equipment ge
             USING gym g
@@ -307,7 +307,7 @@ public sealed class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRep
             """, conn);
         cmd.Parameters.AddWithValue(equipmentId);
         cmd.Parameters.AddWithValue(callerAccountId);
-        return await cmd.ExecuteNonQueryAsync(ct) > 0;
+        return await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false) > 0;
     }
 
     private static GymRecord ReadGym(NpgsqlDataReader r) => new(

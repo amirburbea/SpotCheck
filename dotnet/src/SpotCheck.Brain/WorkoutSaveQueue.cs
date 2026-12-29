@@ -88,7 +88,7 @@ public sealed class WorkoutSaveQueue(ILogger? logger = null)
                     return;
                 }
             }
-            bool saved = await this.SaveWithRetryAsync(item);
+            bool saved = await this.SaveWithRetryAsync(item).ConfigureAwait(false);
             lock (this._gate)
             {
                 this._pending.Dequeue();
@@ -114,7 +114,7 @@ public sealed class WorkoutSaveQueue(ILogger? logger = null)
             try
             {
                 using CancellationTokenSource timeout = new(AttemptTimeout);
-                await item.Save(timeout.Token);
+                await item.Save(timeout.Token).ConfigureAwait(false);
                 return true;
             }
             catch (Exception ex) when (CanRetry(ex))
@@ -128,7 +128,7 @@ public sealed class WorkoutSaveQueue(ILogger? logger = null)
                     item.Description, item.Set is null ? null : JsonSerializer.Serialize(item.Set));
                 return false;
             }
-            await Task.Delay(delay);
+            await Task.Delay(delay).ConfigureAwait(false);
             delay = delay * 2 < MaxRetryDelay ? delay * 2 : MaxRetryDelay;
         }
     }

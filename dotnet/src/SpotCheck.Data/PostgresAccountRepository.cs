@@ -14,7 +14,7 @@ public sealed class PostgresAccountRepository(NpgsqlDataSource dataSource) : IAc
         string? displayName,
         CancellationToken ct = default)
     {
-        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
         await using NpgsqlCommand cmd = new("""
             INSERT INTO account (account_id, oidc_subject, display_name)
             VALUES ($1, $2, $3)
@@ -25,22 +25,22 @@ public sealed class PostgresAccountRepository(NpgsqlDataSource dataSource) : IAc
         cmd.Parameters.AddWithValue(accountId);
         cmd.Parameters.AddWithValue(oidcSubject);
         cmd.Parameters.AddWithValue((object?)displayName ?? DBNull.Value);
-        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct);
-        await reader.ReadAsync(ct);
+        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        await reader.ReadAsync(ct).ConfigureAwait(false);
         return ReadAccount(reader);
     }
 
     public async Task<AccountRecord?> FindByAccountIdAsync(Guid accountId, CancellationToken ct = default)
     {
-        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
         await using NpgsqlCommand cmd = new("""
             SELECT account_id, oidc_subject, display_name, preferences::text, role
             FROM account
             WHERE account_id = $1;
             """, conn);
         cmd.Parameters.AddWithValue(accountId);
-        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct);
-        if (!await reader.ReadAsync(ct))
+        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        if (!await reader.ReadAsync(ct).ConfigureAwait(false))
         {
             return null;
         }
@@ -53,7 +53,7 @@ public sealed class PostgresAccountRepository(NpgsqlDataSource dataSource) : IAc
         string? displayName,
         CancellationToken ct = default)
     {
-        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
         await using NpgsqlCommand cmd = new("""
             INSERT INTO account (account_id, oidc_subject, display_name, role)
             SELECT $1, $2, $3, 'owner'
@@ -63,8 +63,8 @@ public sealed class PostgresAccountRepository(NpgsqlDataSource dataSource) : IAc
         cmd.Parameters.AddWithValue(accountId);
         cmd.Parameters.AddWithValue(oidcSubject);
         cmd.Parameters.AddWithValue((object?)displayName ?? DBNull.Value);
-        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct);
-        if (!await reader.ReadAsync(ct))
+        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        if (!await reader.ReadAsync(ct).ConfigureAwait(false))
         {
             return null;
         }
@@ -77,7 +77,7 @@ public sealed class PostgresAccountRepository(NpgsqlDataSource dataSource) : IAc
         string preferencesJson,
         CancellationToken ct = default)
     {
-        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
         await using NpgsqlCommand cmd = new("""
             UPDATE account
             SET display_name = COALESCE(NULLIF($2, ''), display_name),
@@ -88,8 +88,8 @@ public sealed class PostgresAccountRepository(NpgsqlDataSource dataSource) : IAc
         cmd.Parameters.AddWithValue(accountId);
         cmd.Parameters.AddWithValue((object?)displayNameOverride?.Trim() ?? DBNull.Value);
         cmd.Parameters.AddWithValue(preferencesJson);
-        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct);
-        if (!await reader.ReadAsync(ct))
+        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        if (!await reader.ReadAsync(ct).ConfigureAwait(false))
         {
             return null;
         }
@@ -98,15 +98,15 @@ public sealed class PostgresAccountRepository(NpgsqlDataSource dataSource) : IAc
 
     public async Task<IReadOnlyList<AccountRecord>> ListAccountsAsync(CancellationToken ct = default)
     {
-        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
         await using NpgsqlCommand cmd = new("""
             SELECT account_id, oidc_subject, display_name, preferences::text, role
             FROM account
             ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, display_name NULLS LAST, oidc_subject;
             """, conn);
         List<AccountRecord> accounts = [];
-        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct);
-        while (await reader.ReadAsync(ct))
+        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
         {
             accounts.Add(ReadAccount(reader));
         }
@@ -122,7 +122,7 @@ public sealed class PostgresAccountRepository(NpgsqlDataSource dataSource) : IAc
         {
             return null;
         }
-        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
         // SQL-level owner protection: a rogue admin can never downgrade or overwrite an owner row.
         await using NpgsqlCommand cmd = new("""
             UPDATE account
@@ -133,8 +133,8 @@ public sealed class PostgresAccountRepository(NpgsqlDataSource dataSource) : IAc
             """, conn);
         cmd.Parameters.AddWithValue(targetAccountId);
         cmd.Parameters.AddWithValue(RoleToDbString(newRole));
-        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct);
-        if (!await reader.ReadAsync(ct))
+        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        if (!await reader.ReadAsync(ct).ConfigureAwait(false))
         {
             return null;
         }
@@ -143,15 +143,15 @@ public sealed class PostgresAccountRepository(NpgsqlDataSource dataSource) : IAc
 
     public async Task<bool> DeleteAccountAsync(Guid targetAccountId, CancellationToken ct = default)
     {
-        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
-        await using NpgsqlTransaction tx = await conn.BeginTransactionAsync(ct);
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
+        await using NpgsqlTransaction tx = await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
         // SQL-level owner protection: a rogue admin can never delete an owner row.
         await using (NpgsqlCommand lockCmd = new("""
             SELECT 1 FROM account WHERE account_id = $1 AND role <> 'owner' FOR UPDATE;
             """, conn, tx))
         {
             lockCmd.Parameters.AddWithValue(targetAccountId);
-            if (await lockCmd.ExecuteScalarAsync(ct) is null)
+            if (await lockCmd.ExecuteScalarAsync(ct).ConfigureAwait(false) is null)
             {
                 return false;
             }
@@ -171,9 +171,9 @@ public sealed class PostgresAccountRepository(NpgsqlDataSource dataSource) : IAc
         {
             await using NpgsqlCommand cmd = new(sql, conn, tx);
             cmd.Parameters.AddWithValue(targetAccountId);
-            await cmd.ExecuteNonQueryAsync(ct);
+            await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
-        await tx.CommitAsync(ct);
+        await tx.CommitAsync(ct).ConfigureAwait(false);
         return true;
     }
 
@@ -184,7 +184,7 @@ public sealed class PostgresAccountRepository(NpgsqlDataSource dataSource) : IAc
     {
         string code = GenerateInviteCode();
         DateTimeOffset expiresAt = DateTimeOffset.UtcNow.Add(ttl);
-        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
         await using NpgsqlCommand cmd = new("""
             INSERT INTO hub_invite (code, created_by_account_id, expires_at)
             VALUES ($1, $2, $3)
@@ -193,14 +193,14 @@ public sealed class PostgresAccountRepository(NpgsqlDataSource dataSource) : IAc
         cmd.Parameters.AddWithValue(code);
         cmd.Parameters.AddWithValue(createdByAccountId);
         cmd.Parameters.AddWithValue(expiresAt);
-        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct);
-        await reader.ReadAsync(ct);
+        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        await reader.ReadAsync(ct).ConfigureAwait(false);
         return ReadInvite(reader);
     }
 
     public async Task<IReadOnlyList<HubInviteRecord>> ListInvitesAsync(CancellationToken ct = default)
     {
-        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
         await using NpgsqlCommand cmd = new("""
             SELECT code, created_by_account_id, expires_at, redeemed_by_account_id, redeemed_at, created_at
             FROM hub_invite
@@ -208,8 +208,8 @@ public sealed class PostgresAccountRepository(NpgsqlDataSource dataSource) : IAc
             LIMIT 50;
             """, conn);
         List<HubInviteRecord> invites = [];
-        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct);
-        while (await reader.ReadAsync(ct))
+        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
         {
             invites.Add(ReadInvite(reader));
         }
@@ -228,8 +228,8 @@ public sealed class PostgresAccountRepository(NpgsqlDataSource dataSource) : IAc
         {
             return null;
         }
-        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct);
-        await using NpgsqlTransaction tx = await conn.BeginTransactionAsync(ct);
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
+        await using NpgsqlTransaction tx = await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
         // The invite row references the account, so the account comes first; an unusable code rolls it back.
         AccountRecord created;
         await using (NpgsqlCommand insertCmd = new("""
@@ -243,8 +243,8 @@ public sealed class PostgresAccountRepository(NpgsqlDataSource dataSource) : IAc
             insertCmd.Parameters.AddWithValue(accountId);
             insertCmd.Parameters.AddWithValue(oidcSubject);
             insertCmd.Parameters.AddWithValue((object?)displayName ?? DBNull.Value);
-            await using NpgsqlDataReader reader = await insertCmd.ExecuteReaderAsync(ct);
-            await reader.ReadAsync(ct);
+            await using NpgsqlDataReader reader = await insertCmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            await reader.ReadAsync(ct).ConfigureAwait(false);
             created = ReadAccount(reader);
         }
         await using (NpgsqlCommand claimCmd = new("""
@@ -258,14 +258,14 @@ public sealed class PostgresAccountRepository(NpgsqlDataSource dataSource) : IAc
         {
             claimCmd.Parameters.AddWithValue(normalized);
             claimCmd.Parameters.AddWithValue(accountId);
-            int claimed = await claimCmd.ExecuteNonQueryAsync(ct);
+            int claimed = await claimCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             if (claimed == 0)
             {
-                await tx.RollbackAsync(ct);
+                await tx.RollbackAsync(ct).ConfigureAwait(false);
                 return null;
             }
         }
-        await tx.CommitAsync(ct);
+        await tx.CommitAsync(ct).ConfigureAwait(false);
         return created;
     }
 
