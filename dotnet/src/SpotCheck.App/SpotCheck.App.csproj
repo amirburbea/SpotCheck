@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The C# phone app. It installs beside the Kotlin one until it can replace it; see MAUI_PLAN.md. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0-android37.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <UseMaui>true</UseMaui>
+    <SingleProject>true</SingleProject>
+    <RootNamespace>SpotCheck.App</RootNamespace>
+    <ApplicationTitle>SpotCheck C#</ApplicationTitle>
+    <ApplicationId>app.spotcheck.maui</ApplicationId>
+    <ApplicationDisplayVersion>0.1.0-alpha</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+    <SupportedOSPlatformVersion>33.0</SupportedOSPlatformVersion>
+    <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
+    <!-- MediaPipe reads the pose model straight from the APK, so it can't be compressed. -->
+    <AndroidStoreUncompressedFileExtensions>.task</AndroidStoreUncompressedFileExtensions>
+    <!-- Not in git. Shared with the Kotlin app while both exist. -->
+    <PoseModels>$(MSBuildThisFileDirectory)..\..\..\kotlin\app\src\main\assets\</PoseModels>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="MediaPipeTasksVision.Android" Version="1.4.0" />
+    <PackageReference Include="Microsoft.Maui.Controls" Version="11.0.20" />
+    <PackageReference Include="Xamarin.AndroidX.Camera.Camera2" Version="1.7.0.1" />
+    <PackageReference Include="Xamarin.AndroidX.Camera.Lifecycle" Version="1.7.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\SpotCheck.Phone\SpotCheck.Phone.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <MauiIcon Include="Resources\AppIcon\appicon_background.svg" ForegroundFile="Resources\AppIcon\appicon_foreground.png" Color="#0D1420" />
+    <MauiFont Include="Resources\Fonts\montserrat.ttf" />
+    <MauiAsset Include="$(PoseModels)pose_landmarker_lite.task" LogicalName="pose_landmarker_lite.task" />
+  </ItemGroup>
+</Project>

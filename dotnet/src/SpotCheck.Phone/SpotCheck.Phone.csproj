@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The phone app's logic and view models. No Android or MAUI here, so it can be tested on any computer. -->
+  <PropertyGroup>
+    <RootNamespace>SpotCheck.Phone</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\SpotCheck.Protocol\SpotCheck.Protocol.csproj" />
+  </ItemGroup>
+</Project>

@@ -18,7 +18,7 @@ A throwaway test app was tried on both phones on 2026-12-28:
 | Long run | 23 min on the Pixel 5, 32 min on the Fold: no crashes, no slowdown from heat |
 | Android 17 home network | Reached the Brain |
 
-Sign-in, fingerprint unlock, web pages, speech and rear display were tried afterwards; see step 1. **Still not tested:** a Bluetooth drop in the middle of a real set, in either language.
+Sign-in, fingerprint unlock, web pages, speech and rear display were tried afterwards; see step 1. A Bluetooth drop during a set was tested in step 2, with the C# companion and the Kotlin main phone.
 
 ## Decisions
 
@@ -33,8 +33,8 @@ Sign-in, fingerprint unlock, web pages, speech and rear display were tried after
 
 ## Principles
 
-1. **Match first, improve later.** Steps 1–5 reproduce today's app. Only the companion camera change is new.
-2. **The Brain and the wire formats don't change** until step 6. Either app can then be used with the same Brain, and a C# phone should pair with a Kotlin one. That mix is tested in step 4.
+1. **Match first, improve later.** Steps 2–6 reproduce today's app. Only the companion camera change is new.
+2. **The Brain and the wire formats don't change** until step 7. Either app works with the same Brain, and a C# phone pairs with a Kotlin one. Each new half is tested against the working Kotlin half first.
 3. **Don't translate `MainActivity.kt` line by line.** It mixes workout state, timers, permissions and UI. That logic becomes ordinary C# classes with tests.
 4. **Pages don't own the camera, Bluetooth or the workout.** Android can recreate a page at any time. In the test app that left two copies running.
 5. **Phone-specific code sits behind small interfaces**, so the workout code never mentions Android.
@@ -69,7 +69,7 @@ Tested in the throwaway app, on the Fold (Android 17):
 | Gym and profile web pages through `spotcheckHost` | Work, and leaving the Brain's address is blocked |
 | Spoken cue lowers music | Works |
 | Spoken debrief | Speaks, asks Android to pause other audio, and gives it back. Not confirmed with music playing |
-| Volume button | The phone's own button reaches the app. No Bluetooth remote tried yet |
+| Volume button | The phone's own button reaches the app. The owner's tripod remote sends volume up, so it needs no code of its own; not yet tried with the C# app |
 | Rear display | Works, using `WindowAreaControllerCallbackAdapter` instead of a Kotlin flow |
 
 **Not tested on the Pixel 5:** sign-in and fingerprint saving. It opened the app and started speech normally.
@@ -79,33 +79,58 @@ Tested in the throwaway app, on the Fold (Android 17):
 - The sign-in logic needs no Android code apart from opening the browser and storing the token, so it can live in `SpotCheck.Phone`.
 - The rear camera still has to be selected while the rear display is active.
 
-### 2. App skeleton
+### 2. Companion, used with the Kotlin main phone: passed 2026-12-28
+The smallest useful piece, and it holds most of the risk: Bluetooth, camera and pose detection. The Kotlin app stays unchanged as the main phone, so anything that breaks is in the new code.
+- One screen: privacy banner, Bluetooth and tracking state, battery and temperature, true black and dimmed.
+- Pairing, clock sync, automatic recovery and the full-body check, ported from the Kotlin companion.
+- Camera on only while the main phone asks for it (alignment, countdown, set). The pose model stays loaded. If the link drops during a set, the camera stays on for a short grace period. The screen says when the camera is off.
+
+**Done when**, with the Kotlin app on the Fold as main phone:
+- It pairs, and a two-phone set is saved with frames from both.
+- Its frame rate matches the Kotlin companion's, compared from recordings.
+- It recovers from Bluetooth off and on, an app restart, and a drop during a set.
+- Its camera is off between sets and back in time for the next one, including a set started from the remote, which skips the countdown.
+
+This checks the companion's half of the link only. The main phone's half comes in step 5.
+
+| Check (Pixel 5, Kotlin app on the Fold) | Result |
+|---|---|
+| Two-phone set | Paired first time. A real set of squats was saved with frames from both, and 6 reps counted |
+| Frame rate | 14.7–14.9 per second in sets of 23 seconds and longer. The Kotlin companion's similar sets ran at 15.0–15.1 |
+| Bluetooth off for 5 seconds during a set | Frames were back in the recording 1–2 seconds after it was turned on. The camera stayed on |
+| Bluetooth off and on, or app restarted, between sets | Reconnected in 1–2 seconds, without pairing again |
+| Camera between sets | Off 10 seconds after each set |
+| Set started without the countdown | First picture 0.4 seconds after the camera was asked for. First frame at the Brain 0.7 seconds into the set, before the Fold's own at 0.9 |
+
+Not explained for certain: one set's first companion frame came 3.5 seconds late. Only one of the lifter's shoulders was in its picture. The app now logs when the first picture and first person arrive, in case it happens again.
+
+### 3. App skeleton
 - Mode picker, Brain setup, home-network permission, sign-in, lobby, menu, Brain status light, web pages, light/dark/system themes.
 - Try the MAUI Windows target with a recorded skeleton, for working on screens without a phone. Drop it if it costs more than it saves.
 
 **Done when:** you can sign in and see your gyms, and a second sign-in with another account shows nothing from the first.
 
-### 3. One-phone workout
+### 4. One-phone workout
 - Up Next, alignment, countdown, live set, rest, instructions, exercise picker, remote button, spoken cues.
 - Sticking with the lifter when someone else is in view.
 - Brain connection with reconnect, unanswered requests sent again, and save status.
 
 **Done when:** a full workout is saved, including one where Wi-Fi drops during a set.
 
-### 4. Companion
-- Both roles, pairing, clock sync, automatic recovery, dimmed screen, full-body check.
-- Camera on from alignment or countdown, off at rest. The pose model stays loaded. If the link drops during a set, the camera stays on for a short grace period. The screen says when the camera is off.
+### 5. Main phone with companions
+- Finding, pairing and unpairing companions, keeping their slots, clock sync, noticing a silent one and reconnecting to it.
+- Alignment with both skeletons.
 
-**Done when:** a two-phone workout is saved, a Bluetooth drop during a set recovers, and each mix of C# and Kotlin phones works.
+**Done when:** the C# main phone completes a two-phone workout with a C# companion and with a Kotlin one, and a Bluetooth drop during a set recovers.
 
-### 5. Side by side
+### 6. Side by side
 - Go through the checklist below on both apps, then do real workouts on the C# one.
 - Update `DESIGN.md`, `PROTOCOL.md` and `README.md` to describe the C# app.
 
 **Done when:** the owner would pick the C# app for a real workout. The Kotlin code stays in the repo.
 
-### 6. Count reps on the phone
-Planned separately once step 5 is done. Agreed so far: the phone runs the live engine, and the Brain handles storage, coaching and tuning. Exercise files are downloaded, cached and only swapped between sets. Finished sets wait on disk until they're sent. The Brain, the protocol and both documents change here.
+### 7. Count reps on the phone
+Planned separately once step 6 is done. Agreed so far: the phone runs the live engine, and the Brain handles storage, coaching and tuning. Exercise files are downloaded, cached and only swapped between sets. Finished sets wait on disk until they're sent. The Brain, the protocol and both documents change here.
 
 ### Later
 Rear display (if it didn't fit earlier), older companion phones (Android 10, when an Essential Phone is available to test on), looking for one person instead of two (24/s instead of about 16/s on the Fold, but it must still stick with the lifter), iPhone.
@@ -141,7 +166,7 @@ The 22 Kotlin tests cover part of this list. Each gets a C# version, unless an e
 ## Needed from the owner
 
 - Nothing at the sign-in provider for now: the existing phone redirect address works. While both apps are installed, Android may ask which one should finish the sign-in.
-- Time with both phones at the end of steps 2–5.
+- Time with both phones at the end of steps 2–6.
 
 ## Kotlin fixes to carry over
 
